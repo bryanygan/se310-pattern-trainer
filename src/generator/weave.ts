@@ -1,5 +1,5 @@
 import { BACKBONES, DOMAINS, type BackboneBank, type Domain } from '../domains/domains';
-import type { Diagram, PatternInstance, PatternName, Trap, TrapKind } from '../model/answer';
+import { PATTERNS, type Diagram, type PatternInstance, type PatternName, type Trap, type TrapKind } from '../model/answer';
 import { DiagramBuilder, isConnected } from '../model/diagram';
 import { TEMPLATES } from '../patterns/index';
 import { TRAPS } from '../traps/traps';
@@ -154,18 +154,18 @@ function placePattern(st: State, p: PatternName, idx: number, used: Map<PatternN
 
 /**
  * Merge pattern ports into backbone classes so patterns live inside the system (spec §5 step 3).
- * Only semantically safe merges: a pattern's Client becomes the application class, and a Singleton
- * becomes one of the backbone's utility/service classes.
+ * Only semantically safe merges: a pattern's Client becomes the application class. (A Singleton is never
+ * merged into a static utility class: the cheat sheet teaches that utility classes are not Singletons.)
  */
 function mergePorts(st: State, overlap: boolean): void {
   for (const pl of st.rng.shuffle(st.placed)) {
     if (!st.rng.chance(0.5)) continue;
     const entries = Object.entries(pl.ports).filter((e): e is [string, string] =>
-      !!e[1] && (e[0] === 'Client' || e[0] === 'Singleton') && st.b.classes.some((c) => c.id === e[1]));
+      !!e[1] && e[0] === 'Client' && st.b.classes.some((c) => c.id === e[1]));
     if (!entries.length) continue;
-    const [role, portId] = st.rng.pick(entries);
+    const [, portId] = st.rng.pick(entries);
     if (rolesOf(st, portId) > 1) continue;
-    const pool = role === 'Singleton' ? [...st.utilityIds] : [st.appId];
+    const pool = [st.appId];
     const candidates = st.rng.shuffle(pool).filter((id) => {
       if (id === portId) return false;
       const n = rolesOf(st, id);
@@ -262,11 +262,27 @@ export function buildCandidate(opts: GenOptions, attempt: number): Diagram {
   for (const e of rng.shuffle(bank.entities).slice(0, OVERHEAD[opts.size].core)) addEntity(st, e.name);
 
   // patterns
+  const pool: PatternName[] = opts.pool.length ? opts.pool : [...PATTERNS];
+  // a narrowed pool is a drill: pattern sizes are fixed, so the class range becomes a cap, not a target
+  const drill = pool.length < PATTERNS.length;
   const nPat = rng.int(spec.patterns[0], spec.patterns[1]);
   const order: PatternName[] = [];
-  while (order.length < nPat) order.push(...rng.shuffle(opts.pool));
+  while (order.length < nPat) order.push(...rng.shuffle(pool));
+  order.length = nPat;
+  // exam diagrams may repeat a pattern, so students practise numbering instances #1 and #2
+  if (opts.size === 'exam' && !drill && rng.chance(0.5)) order[nPat - 1] = rng.pick(order.slice(0, nPat - 1));
   const used = new Map<PatternName, Set<string>>();
-  order.slice(0, nPat).forEach((p, i) => placePattern(st, p, i, used, opts.overlap));
+  const DRILL_RESERVE = 8; // app + utilities + traps still to come
+  for (const [i, p] of order.entries()) {
+    const snap = b.snapshot();
+    const placedLen = st.placed.length;
+    placePattern(st, p, i, used, opts.overlap);
+    if (drill && i > 0 && b.classes.length > spec.classes[1] - DRILL_RESERVE) {
+      b.restore(snap);
+      st.placed.length = placedLen;
+      break;
+    }
+  }
 
   // fill backbone up to the target size
   const target = rng.int(spec.classes[0], spec.classes[1]);
@@ -296,7 +312,8 @@ export function buildCandidate(opts: GenOptions, attempt: number): Diagram {
 
   connect(st);
 
-  if (b.classes.length < spec.classes[0] || b.classes.length > spec.classes[1]) throw new Error(`size ${b.classes.length} out of range`);
+  const tooSmall = !drill && b.classes.length < spec.classes[0];
+  if (tooSmall || b.classes.length > spec.classes[1]) throw new Error(`size ${b.classes.length} out of range`);
   return diagramOf(st, opts.seed);
 }
 

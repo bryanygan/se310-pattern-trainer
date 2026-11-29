@@ -173,7 +173,8 @@ export const TRAPS: Record<TrapKind, TrapGenerator> = {
       const rb = b.addClass(rB, 'class', [], ['+describe(): String']);
       b.relate('generalization', ra, w);
       b.relate('generalization', rb, w);
-      const pb = b.addClass(partBase, 'abstract', [], allOps.map(abs));
+      // a concrete base with default operations: legal Java, yet no part implements the whole abstraction
+      const pb = b.addClass(partBase, 'class', [], allOps);
       b.relate('aggregation', w, pb, { toMult: '1..*' });
       const parts = [pA, pB, pC].map((p, i) => {
         const id = b.addClass(p, 'class', [], [allOps[i]]);

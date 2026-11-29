@@ -60,6 +60,13 @@ export function parseOptions(query: string): GenOptions {
   };
 }
 
+/** Repair options from storage or elsewhere: invalid fields fall back to defaults, a missing seed is invented. */
+export function sanitizeOptions(partial: Partial<GenOptions>): GenOptions {
+  const merged = { ...DEFAULT_OPTIONS, ...partial };
+  const pool = (Array.isArray(merged.pool) ? merged.pool : []).filter((p): p is PatternName => (PATTERNS as readonly string[]).includes(p));
+  return parseOptions(serializeOptions({ ...merged, pool: pool.length ? pool : [...PATTERNS], seed: String(merged.seed ?? '') }));
+}
+
 export function serializeOptions(o: GenOptions): string {
   const q = new URLSearchParams();
   q.set('seed', o.seed);

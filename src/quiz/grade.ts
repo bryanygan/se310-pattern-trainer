@@ -7,7 +7,10 @@ export interface UserTag {
   role: string;
 }
 
-export interface RoleResult { classId: string; expected: string; given?: string; ok: boolean }
+/** expected === NOT_IN_INSTANCE marks a class the student wrongly added to a found instance. */
+export const NOT_IN_INSTANCE = '(not part of this pattern)';
+
+export interface RoleResult { classId: string; expected: string; given?: string; ok: boolean; trap?: Trap }
 
 export interface GradeResult {
   /** possible = key instances + false-positive groups (each wrong group costs a point) */
@@ -62,10 +65,17 @@ export function grade(key: AnswerKey, tags: UserTag[], clues: Partial<Record<Pat
       return;
     }
     const g = groups.get(gk)!;
-    const roles = entries.map(([classId, expected]) => {
+    const roles: RoleResult[] = entries.map(([classId, expected]) => {
       const given = g.roles.get(classId);
       return { classId, expected, given, ok: given === expected };
     });
+    // classes the student folded into this instance that do not belong to it each cost a role point
+    for (const [classId, given] of g.roles) {
+      if (inst.roles[classId]) continue;
+      const trap = key.traps.find((t) => t.classIds.includes(classId));
+      roles.push({ classId, expected: NOT_IN_INSTANCE, given, ok: false, trap });
+      rolePossible++;
+    }
     roleEarned += roles.filter((r) => r.ok).length;
     matched.push({ instanceId: inst.id, userGroup: g.instance, roles });
   });

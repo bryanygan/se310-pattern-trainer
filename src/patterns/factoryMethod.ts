@@ -121,9 +121,10 @@ function validate(d: Diagram, inst: PatternInstance): string[] {
 
 export const factoryMethod: PatternTemplate<FactoryMethodTheme> = {
   name: 'Factory Method',
-  variants: ['variation', 'classic'],
+  // 'classic' first: the cheat sheet draws variantsFor(canonical)[0], and classic is the GoF form
+  variants: ['classic', 'variation'],
   themes,
-  variantsFor: () => ['variation', 'classic'],
+  variantsFor: () => ['classic', 'variation'],
   build,
   validate,
 };

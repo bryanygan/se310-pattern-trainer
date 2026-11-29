@@ -1,5 +1,5 @@
 import type { Diagram } from '../model/answer';
-import type { GradeResult } from '../quiz/grade';
+import { NOT_IN_INSTANCE, type GradeResult } from '../quiz/grade';
 import { h } from './dom';
 
 export function resultsPanel(d: Diagram, r: GradeResult, colors: Record<string, string>, onFocus: (instanceId: string) => void): HTMLElement {
@@ -20,7 +20,9 @@ export function resultsPanel(d: Diagram, r: GradeResult, colors: Record<string, 
           h('button.link', { type: 'button', onclick: (e: Event) => { e.preventDefault(); onFocus(i.id); } }, 'show')),
         h('ul.roles', {}, m.roles.map((x) => h('li', { class: x.ok ? 'ok' : 'bad' },
           h('span.mark', {}, x.ok ? '✓' : '✗'), h('b', {}, name(x.classId)), ' ',
-          x.ok ? x.expected : h('span', {}, 'should be ', h('i', {}, x.expected), x.given ? ` — you said ${x.given}` : ' — not tagged')))));
+          x.ok ? x.expected
+            : x.expected === NOT_IN_INSTANCE ? h('span', {}, `is not part of this ${i.pattern} (you said ${x.given})`, x.trap ? h('p.clue', {}, `Trap — ${x.trap.explanation}`) : null)
+              : h('span', {}, 'should be ', h('i', {}, x.expected), x.given ? ` — you said ${x.given}` : ' — not tagged')))));
     })) : null,
     r.missed.length ? h('section', {}, h('h4', {}, 'Missed'), r.missed.map((m) => {
       const i = inst(m.instanceId);

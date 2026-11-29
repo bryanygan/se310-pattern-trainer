@@ -1,6 +1,6 @@
 import './styles.css';
 import { DOMAIN_LABELS } from '../domains/domains';
-import { DEFAULT_OPTIONS, parseOptions, randomSeed, serializeOptions, type GenOptions } from '../generator/options';
+import { parseOptions, randomSeed, sanitizeOptions, serializeOptions, type GenOptions } from '../generator/options';
 import { GenerationError, generateLaidOut } from '../generator/weave';
 import type { Layout } from '../layout/elk';
 import type { Diagram, PatternName } from '../model/answer';
@@ -34,7 +34,7 @@ const app = document.getElementById('app')!;
 const q = location.search.slice(1);
 const saved = loadSavedOptions();
 const state: State = {
-  opts: q ? parseOptions(q) : { ...DEFAULT_OPTIONS, ...saved, seed: randomSeed() },
+  opts: q ? parseOptions(q) : sanitizeOptions({ ...saved, seed: randomSeed() }),
   tags: [], mode: 'quiz', revealed: false, busy: false,
 };
 
