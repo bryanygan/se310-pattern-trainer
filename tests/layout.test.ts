@@ -78,3 +78,23 @@ describe('layoutDiagram', () => {
     }
   });
 });
+
+describe('layout compactness (readability)', () => {
+  it('large and exam diagrams are compact: little empty space, short relationship lines, sane shape', async () => {
+    const { generateLaidOut } = await import('../src/generator/weave');
+    for (const size of ['large', 'exam'] as const) for (let s = 0; s < 4; s++) {
+      const { diagram, layout } = await generateLaidOut({ ...DEFAULT_OPTIONS, seed: `compact-${size}-${s}`, size });
+      const boxArea = diagram.classes.reduce((a, c) => a + layout.boxes[c.id].w * layout.boxes[c.id].h, 0);
+      const lens = Object.values(layout.edges).map((pts) => pts.slice(1).reduce((a, p, i) => a + Math.abs(p.x - pts[i].x) + Math.abs(p.y - pts[i].y), 0));
+      const fill = boxArea / (layout.width * layout.height);
+      const ratio = layout.width / layout.height;
+      const mean = lens.reduce((a, b) => a + b, 0) / lens.length;
+      const label = `${size}-${s} fill=${fill.toFixed(3)} ratio=${ratio.toFixed(2)} meanEdge=${Math.round(mean)}`;
+      expect(fill, label).toBeGreaterThanOrEqual(0.12);
+      expect(ratio, label).toBeGreaterThan(0.6);
+      expect(ratio, label).toBeLessThan(2.0);
+      expect(mean, label).toBeLessThan(450);
+      expect(lens.filter((x) => x > 1200).length, label).toBeLessThanOrEqual(2);
+    }
+  });
+});

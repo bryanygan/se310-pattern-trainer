@@ -4,7 +4,7 @@ import type { Box, Layout, Point } from '../layout/elk';
 import { FONT, FONT_FAMILY, LINE_H, LOLLIPOP_R, NOTE_LINE_H, PAD_X, classBoxSize, textWidth } from '../layout/measure';
 import { el } from './markers';
 
-export interface UserTagView { pattern: PatternName | 'Not a pattern'; instance: number; role: string }
+export interface UserTagView { pattern: PatternName | 'Not a pattern'; instance: number; role: string; /** set by a progress check */ status?: 'right' | 'wrong' }
 
 export interface Overlay {
   userTags?: Record<string, UserTagView[]>;
@@ -322,11 +322,12 @@ export function renderDiagram(d: Diagram, l: Layout, overlay: Overlay = {}, doc:
       const b = l.boxes[id];
       if (!b) continue;
       tags.forEach((t, k) => {
-        const label = t.pattern === 'Not a pattern' ? 'Not a pattern' : `${t.pattern} #${t.instance}: ${t.role}`;
+        const base = t.pattern === 'Not a pattern' ? 'Not a pattern' : `${t.pattern} #${t.instance}: ${t.role}`;
+        const label = t.status === 'right' ? `✓ ${base}` : t.status === 'wrong' ? `✗ ${base}` : base;
         const w = textWidth(label, 'label') + 12;
         const x = b.x, y = b.y - 18 - k * 18;
-        const g = el(doc, 'g', { class: 'user-tag' });
-        g.appendChild(el(doc, 'rect', { x, y, width: w, height: 15, rx: 7, fill: tagColor(t), stroke: 'none' }));
+        const g = el(doc, 'g', { class: 'user-tag', ...(t.status ? { 'data-status': t.status } : {}) });
+        g.appendChild(el(doc, 'rect', { x, y, width: w, height: 15, rx: 7, fill: t.status === 'right' ? '#1a7f37' : t.status === 'wrong' ? '#c62828' : tagColor(t), stroke: 'none' }));
         g.appendChild(text(doc, x + 6, y + 11, label, 'label', { fill: '#fff' }));
         layer.appendChild(g);
       });

@@ -5,7 +5,7 @@ import { GenerationError, generateLaidOut } from '../generator/weave';
 import type { Layout } from '../layout/elk';
 import type { Diagram, PatternName } from '../model/answer';
 import { CLUES } from '../patterns/catalog';
-import { grade, type GradeResult, type UserTag } from '../quiz/grade';
+import { checkProgress, grade, tagKey, type GradeResult, type ProgressResult, type UserTag } from '../quiz/grade';
 import { renderDiagram, svgToString, type Overlay } from '../render/svg';
 import { openCheatSheet } from './cheatsheet';
 import { h } from './dom';
@@ -24,6 +24,8 @@ interface State {
   mode: 'quiz' | 'study';
   selected?: string;
   result?: GradeResult;
+  /** last quick progress check; cleared whenever the tags change */
+  progress?: ProgressResult;
   revealed: boolean;
   focus?: string;
   busy: boolean;
@@ -45,6 +47,7 @@ const state: State = {
 const seedChip = h('button.chip', { type: 'button', title: 'Copy a link to this exact diagram' });
 const modeQuiz = h('button', { type: 'button', 'data-mode': 'quiz' }, 'Quiz');
 const modeStudy = h('button', { type: 'button', 'data-mode': 'study' }, 'Study');
+const progressBtn = h('button', { type: 'button', title: 'See how your tags so far are doing, without ending the quiz' }, 'Check progress');
 const checkBtn = h('button.primary', { type: 'button' }, 'Check answers');
 const zoomLabel = h('span.zoom', {}, '100%');
 const toolbar = h('header.toolbar', {},
@@ -53,6 +56,7 @@ const toolbar = h('header.toolbar', {},
     h('button', { type: 'button', onclick: () => newDiagram() }, 'New diagram'),
     h('button', { type: 'button', onclick: () => setup() }, 'Setup…'),
     h('div.seg.mode', {}, modeQuiz, modeStudy),
+    progressBtn,
     checkBtn,
     h('span.sep', {}),
     h('button.icon', { type: 'button', title: 'Zoom out', 'aria-label': 'Zoom out', onclick: () => { viewport.zoomBy(1 / 1.25); syncZoom(); } }, '−'),
@@ -69,10 +73,13 @@ app.append(toolbar, main, status);
 main.append(side);
 const viewport = new Viewport(main);
 main.insertBefore(viewport.el, side);
+const hint = h('div.hint', { 'aria-hidden': 'true' }, 'Scroll or drag to pan · Pinch or Ctrl+scroll to zoom · F to fit');
+viewport.el.appendChild(hint);
 
 modeQuiz.addEventListener('click', () => setMode('quiz'));
 modeStudy.addEventListener('click', () => setMode('study'));
 checkBtn.addEventListener('click', () => check());
+progressBtn.addEventListener('click', () => quickCheck());
 seedChip.addEventListener('click', async () => {
   // in an Artifact the URL can't carry options, so share the seed (Setup → Seed regenerates the same diagram)
   const text = inArtifact ? state.opts.seed : location.href;
@@ -87,7 +94,7 @@ viewport.onClassClick = (id) => {
   state.selected = id ?? undefined;
   draw(true);
 };
-viewport.el.addEventListener('wheel', () => syncZoom());
+viewport.onViewChange = () => syncZoom();
 document.addEventListener('keydown', (e) => {
   if ((e.target as HTMLElement).closest('input,select,textarea,.modal,.sheet')) return;
   if (e.key === 'f' || e.key === 'F') { viewport.fit(); syncZoom(); }
@@ -115,7 +122,7 @@ async function generate() {
   await new Promise((r) => setTimeout(r, 30));
   try {
     const { diagram, layout } = await generateLaidOut(state.opts);
-    Object.assign(state, { diagram, layout, tags: [], mode: 'quiz', selected: undefined, result: undefined, revealed: false, focus: undefined });
+    Object.assign(state, { diagram, layout, tags: [], mode: 'quiz', selected: undefined, result: undefined, progress: undefined, revealed: false, focus: undefined });
     if (!inArtifact) {
       try { history.replaceState(null, '', `?${serializeOptions(state.opts)}`); } catch { /* sandboxed */ }
     }
@@ -169,6 +176,30 @@ function check() {
   draw(true);
 }
 
+/** Quick, non-final feedback on the tags so far (nothing is locked, revealed or saved). */
+function quickCheck() {
+  const d = state.diagram;
+  if (!d || state.result) return;
+  state.progress = checkProgress(d.answerKey, state.tags);
+  state.mode = 'quiz';
+  draw(true);
+  flash(`${state.progress.patternsFound} of ${state.progress.patternsTotal} patterns found · ${state.progress.rolesRight}/${state.progress.rolesTagged} tagged roles right`);
+}
+
+function progressPanel(p: ProgressResult): HTMLElement {
+  return h('div.panel.progress', {},
+    h('div.panel-head', {}, h('h3', {}, 'Progress check'), h('button.link', { type: 'button', onclick: () => { state.progress = undefined; draw(true); } }, 'Hide')),
+    h('div.progress-stats', {},
+      h('div', {}, h('b', {}, `${p.patternsFound} / ${p.patternsTotal}`), h('small', {}, 'patterns found')),
+      h('div', {}, h('b', {}, `${p.rolesRight} / ${p.rolesTagged}`), h('small', {}, 'tagged roles right'))),
+    p.groups.length
+      ? h('ul.progress-groups', {}, p.groups.map((g) => h('li', { class: g.isPattern ? 'ok' : 'bad' },
+        h('span.mark', {}, g.isPattern ? '✓' : '✗'),
+        h('span', {}, h('b', {}, `${g.pattern} #${g.instance}`), g.isPattern ? ` — real ${g.pattern}, ${g.rolesRight}/${g.rolesTagged} roles right` : ` — not a ${g.pattern} here`))))
+      : h('p.muted', {}, 'Tag some classes first.'),
+    h('p.muted', {}, 'Badges on the diagram now show ✓ or ✗. Nothing is locked or saved. Keep tagging and check again; marks clear when you change a tag.'));
+}
+
 function downloadSvg() {
   if (!state.diagram || !state.layout) return;
   const svg = renderDiagram(state.diagram, state.layout, overlay());
@@ -202,7 +233,7 @@ function overlay(): Overlay {
     return { study: { instanceColors: instanceColors(d), showRoleNotes: true, showTraps: true, focusInstance: state.focus } };
   }
   const userTags: Overlay['userTags'] = {};
-  for (const t of state.tags) (userTags[t.classId] ??= []).push(t);
+  for (const t of state.tags) (userTags[t.classId] ??= []).push({ ...t, status: state.progress?.tagStatus[tagKey(t)] });
   return { userTags, selected: state.selected };
 }
 
@@ -210,6 +241,7 @@ function draw(keepView: boolean) {
   modeQuiz.classList.toggle('on', state.mode === 'quiz');
   modeStudy.classList.toggle('on', state.mode === 'study');
   checkBtn.toggleAttribute('disabled', !state.diagram || !!state.result);
+  progressBtn.toggleAttribute('disabled', !state.diagram || !!state.result || state.mode === 'study');
   checkBtn.textContent = state.result ? `Score: ${state.result.percent}%` : 'Check answers';
   const o = state.opts;
   seedChip.textContent = `seed ${o.seed}`;
@@ -232,6 +264,7 @@ function drawSide() {
       h('div', {}, h('small', {}, 'Classes'), h('b', {}, String(d.classes.length))),
       h('div', {}, h('small', {}, 'Patterns'), h('b', {}, state.mode === 'study' || state.result ? String(d.answerKey.instances.length) : '?'))));
     if (state.result) parts.push(resultsPanel(d, state.result, colors, (id) => focusInstance(id)));
+    if (state.progress && !state.result && state.mode === 'quiz') parts.push(progressPanel(state.progress));
     if (state.mode === 'study') {
       if (state.revealed && !state.result) parts.push(h('p.note-revealed', {}, 'Answer key revealed — this attempt won’t count toward your stats.'));
       parts.push(studyPanel(d, colors, state.focus, (id) => (id ? focusInstance(id) : (state.focus = undefined, draw(true)))));
@@ -240,11 +273,12 @@ function drawSide() {
         parts.push(tagPanel({
           diagram: d, classId: state.selected, tags: state.tags, locked: !!state.result,
           onAdd: (t) => {
+            state.progress = undefined;
             if (!state.tags.some((x) => x.classId === t.classId && x.pattern === t.pattern && x.instance === t.instance)) state.tags.push(t);
             else state.tags = state.tags.map((x) => (x.classId === t.classId && x.pattern === t.pattern && x.instance === t.instance ? t : x));
             draw(true);
           },
-          onRemove: (t) => { state.tags = state.tags.filter((x) => x !== t); draw(true); },
+          onRemove: (t) => { state.tags = state.tags.filter((x) => x !== t); state.progress = undefined; draw(true); },
           onClose: () => { state.selected = undefined; draw(true); },
         }));
       }

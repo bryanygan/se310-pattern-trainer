@@ -1,4 +1,11 @@
-/** Pan/zoom container for the diagram SVG. Drag pans; wheel zooms around the cursor; clicks pass through. */
+/**
+ * Pan/zoom container for the diagram SVG.
+ *
+ * Input model (same as Figma / Google Maps on a laptop):
+ * - two-finger scroll on a trackpad, or the mouse wheel → pan (Shift+wheel pans sideways)
+ * - pinch on a trackpad (the browser reports it as Ctrl+wheel), Ctrl/⌘+wheel, or Safari gestures → zoom
+ * - drag with the mouse or one finger → pan; a click without movement selects a class
+ */
 export class Viewport {
   readonly el: HTMLDivElement;
   private stage: HTMLDivElement;
@@ -7,28 +14,39 @@ export class Viewport {
   private ty = 0;
   private contentW = 1;
   private contentH = 1;
-  private drag: { x: number; y: number; tx: number; ty: number; moved: boolean } | null = null;
+  private drag: { x: number; y: number; tx: number; ty: number; moved: boolean; id: number } | null = null;
+  private gestureStart = 1;
   onClassClick: (classId: string | null) => void = () => {};
+  onViewChange: () => void = () => {};
 
   constructor(parent: HTMLElement) {
     this.el = document.createElement('div');
     this.el.className = 'viewport';
+    this.el.tabIndex = 0;
+    this.el.setAttribute('aria-label', 'UML diagram. Scroll or drag to pan, pinch or Ctrl+scroll to zoom.');
     this.stage = document.createElement('div');
     this.stage.className = 'stage';
     this.el.appendChild(this.stage);
     parent.appendChild(this.el);
 
-    this.el.addEventListener('wheel', (e) => {
+    this.el.addEventListener('wheel', (e) => this.onWheel(e), { passive: false });
+
+    // Safari (macOS) reports trackpad pinches as gesture events instead of ctrl+wheel
+    this.el.addEventListener('gesturestart', (e) => { e.preventDefault(); this.gestureStart = this.scale; });
+    this.el.addEventListener('gesturechange', (e) => {
       e.preventDefault();
+      const g = e as unknown as { scale: number; clientX: number; clientY: number };
       const r = this.el.getBoundingClientRect();
-      const factor = Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015));
-      this.zoomAt(e.clientX - r.left, e.clientY - r.top, factor);
-    }, { passive: false });
+      this.zoomAt(g.clientX - r.left, g.clientY - r.top, (this.gestureStart * g.scale) / this.scale);
+    });
 
     this.el.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
-      this.drag = { x: e.clientX, y: e.clientY, tx: this.tx, ty: this.ty, moved: false };
-      this.el.setPointerCapture(e.pointerId);
+      // stop the browser from starting a text selection while the user drags across the diagram
+      e.preventDefault();
+      this.el.focus({ preventScroll: true });
+      this.drag = { x: e.clientX, y: e.clientY, tx: this.tx, ty: this.ty, moved: false, id: e.pointerId };
+      try { this.el.setPointerCapture?.(e.pointerId); } catch { /* synthetic events have no pointer */ }
     });
     this.el.addEventListener('pointermove', (e) => {
       if (!this.drag) return;
@@ -41,17 +59,44 @@ export class Viewport {
         this.el.classList.add('panning');
       }
     });
-    this.el.addEventListener('pointerup', (e) => {
+    const end = (e: PointerEvent, click: boolean) => {
       const d = this.drag;
       this.drag = null;
       this.el.classList.remove('panning');
-      if (d && !d.moved) {
-        const hit = document.elementsFromPoint(e.clientX, e.clientY)
+      if (d && !d.moved && click) {
+        const hit = document.elementsFromPoint?.(e.clientX, e.clientY)
           .map((n) => (n as Element).closest?.('[data-class-id]'))
           .find(Boolean) as Element | undefined;
         this.onClassClick(hit?.getAttribute('data-class-id') ?? null);
       }
+    };
+    this.el.addEventListener('pointerup', (e) => end(e, true));
+    this.el.addEventListener('pointercancel', (e) => end(e, false));
+
+    this.el.addEventListener('keydown', (e) => {
+      const step = e.shiftKey ? 240 : 80;
+      const moves: Record<string, [number, number]> = { ArrowLeft: [step, 0], ArrowRight: [-step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] };
+      const m = moves[e.key];
+      if (m) { e.preventDefault(); this.panBy(m[0], m[1]); }
+      if (e.key === '+' || e.key === '=') { e.preventDefault(); this.zoomBy(1.25); }
+      if (e.key === '-' || e.key === '_') { e.preventDefault(); this.zoomBy(1 / 1.25); }
     });
+  }
+
+  private onWheel(e: WheelEvent): void {
+    e.preventDefault();
+    // deltaMode 1 = lines, 2 = pages (some mice / Firefox); convert to pixels
+    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? this.el.clientHeight : 1;
+    const dx = e.deltaX * unit, dy = e.deltaY * unit;
+    if (e.ctrlKey || e.metaKey) {
+      // trackpad pinch arrives as ctrl+wheel with small deltas; clamp so a mouse notch isn't a huge jump
+      const r = this.el.getBoundingClientRect();
+      const factor = Math.exp(-Math.max(-50, Math.min(50, dy)) * 0.01);
+      this.zoomAt(e.clientX - r.left, e.clientY - r.top, factor);
+      return;
+    }
+    if (e.shiftKey && dx === 0) this.panBy(-dy, 0);
+    else this.panBy(-dx, -dy);
   }
 
   setContent(node: SVGSVGElement, keepView: boolean): void {
@@ -79,6 +124,12 @@ export class Viewport {
     this.apply();
   }
 
+  panBy(dx: number, dy: number): void {
+    this.tx += dx;
+    this.ty += dy;
+    this.apply();
+  }
+
   zoomBy(factor: number): void {
     this.zoomAt(this.el.clientWidth / 2, this.el.clientHeight / 2, factor);
   }
@@ -94,7 +145,11 @@ export class Viewport {
 
   private apply(): void {
     this.stage.style.transform = `translate(${this.tx}px, ${this.ty}px) scale(${this.scale})`;
-    this.el.dataset.zoom = String(Math.round(this.scale * 100));
+    this.onViewChange();
+  }
+
+  get view(): { scale: number; tx: number; ty: number } {
+    return { scale: this.scale, tx: this.tx, ty: this.ty };
   }
 
   get zoomPercent(): number {

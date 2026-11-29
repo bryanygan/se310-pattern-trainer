@@ -1,6 +1,6 @@
 import { BACKBONES, DOMAINS, type BackboneBank, type Domain } from '../domains/domains';
 import { PATTERNS, type Diagram, type PatternInstance, type PatternName, type Trap, type TrapKind } from '../model/answer';
-import { DiagramBuilder, isConnected } from '../model/diagram';
+import { DiagramBuilder } from '../model/diagram';
 import { TEMPLATES } from '../patterns/index';
 import { TRAPS } from '../traps/traps';
 import { Rng } from './rng';
@@ -20,8 +20,6 @@ const OVERHEAD: Record<GenOptions['size'], { core: number; util: [number, number
   exam: { core: 5, util: [3, 5] },
 };
 
-const ENTRY_ROLES = ['Client', 'Context', 'Invoker', 'Director', 'Subject', 'Facade', 'Abstraction', 'Creator', 'Abstract Factory', 'Aggregate',
-  'Component', 'Abstract Class', 'Singleton', 'Target', 'Command', 'Builder', 'Strategy', 'Iterator', 'Observer', 'Implementor', 'Product'];
 
 interface Placed { inst: PatternInstance; ports: Partial<Record<string, string>> }
 
@@ -219,32 +217,6 @@ function placeTraps(st: State, count: number): void {
   }
 }
 
-/* ---------------- connectivity ---------------- */
-
-function connect(st: State): void {
-  const ids = st.b.classes.map((c) => c.id);
-  const adj = new Map(ids.map((id) => [id, new Set<string>()]));
-  for (const r of st.b.relations) { adj.get(r.from)?.add(r.to); adj.get(r.to)?.add(r.from); }
-  const comp = new Map<string, number>();
-  let n = 0;
-  for (const id of ids) {
-    if (comp.has(id)) continue;
-    const stack = [id];
-    comp.set(id, n);
-    while (stack.length) for (const x of adj.get(stack.pop()!) ?? []) if (!comp.has(x)) { comp.set(x, n); stack.push(x); }
-    n++;
-  }
-  const main = comp.get(st.appId)!;
-  for (let c = 0; c < n; c++) {
-    if (c === main) continue;
-    const members = ids.filter((id) => comp.get(id) === c);
-    const roleOf = (id: string) => st.placed.map((p) => p.inst.roles[id]).find(Boolean);
-    const trapFirst = st.traps.find((t) => members.includes(t.classIds[0]))?.classIds[0];
-    const entry = ENTRY_ROLES.map((r) => members.find((id) => roleOf(id) === r)).find(Boolean) ?? trapFirst ?? members[0];
-    st.b.relate('dependency', st.appId, entry);
-  }
-}
-
 /* ---------------- main ---------------- */
 
 /** One generation attempt; throws if this attempt cannot be completed. */
@@ -308,9 +280,10 @@ export function buildCandidate(opts: GenOptions, attempt: number): Diagram {
 
   // Serializable lollipop (StudentRepo style)
   const ser = bank.entities.filter((e) => e.serializable && st.backbone.has(e.name) && b.classes.some((c) => c.id === st.backbone.get(e.name)));
-  if (ser.length >= 2) b.lollipop('Serializable', rng.shuffle(ser).slice(0, 5).map((e) => st.backbone.get(e.name)!));
-
-  connect(st);
+  // at most 3, preferring leaf classes: they sit low in the layout next to the lollipop, so its lines stay short
+  const isLeaf = (e: (typeof ser)[number]) => !bank.entities.some((x) => x.parent === e.name);
+  const pick = [...rng.shuffle(ser.filter(isLeaf)), ...rng.shuffle(ser.filter((e) => !isLeaf(e)))].slice(0, 3);
+  if (pick.length >= 2) b.lollipop('Serializable', pick.map((e) => st.backbone.get(e.name)!));
 
   const tooSmall = !drill && b.classes.length < spec.classes[0];
   if (tooSmall || b.classes.length > spec.classes[1]) throw new Error(`size ${b.classes.length} out of range`);
@@ -326,7 +299,6 @@ export function validateDiagram(d: Diagram): string[] {
     const fake: PatternInstance = { id: t.id, pattern: t.looksLike, variant: 'classic', themeId: 'trap', roles: t.guess ?? {} };
     if (TEMPLATES[t.looksLike].validate(d, fake).length === 0) out.push(`trap ${t.kind} accidentally forms a real ${t.looksLike}`);
   }
-  if (!isConnected(d)) out.push('diagram is not connected');
   const names = d.classes.map((c) => c.name);
   if (new Set(names).size !== names.length) out.push('duplicate class names');
   return out;

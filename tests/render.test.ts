@@ -102,4 +102,16 @@ describe('renderDiagram', () => {
     const svg = renderDiagram(d, l, { userTags: { [ids.conc]: [{ pattern: 'Composite', instance: 1, role: 'Leaf' }] } });
     expect(svg.querySelectorAll('.user-tag')).toHaveLength(1);
   });
+
+  it('progress status marks user-tag badges right or wrong', async () => {
+    const { d, l, ids } = await sample();
+    const svg = renderDiagram(d, l, { userTags: {
+      [ids.conc]: [{ pattern: 'Composite', instance: 1, role: 'Leaf', status: 'right' }],
+      [ids.comp]: [{ pattern: 'Composite', instance: 1, role: 'Leaf', status: 'wrong' }],
+    } });
+    const tags = [...svg.querySelectorAll('.user-tag')];
+    expect(tags.map((t) => t.getAttribute('data-status')).sort()).toEqual(['right', 'wrong']);
+    expect(tags.find((t) => t.getAttribute('data-status') === 'right')!.textContent).toMatch(/^✓/);
+    expect(tags.find((t) => t.getAttribute('data-status') === 'wrong')!.textContent).toMatch(/^✗/);
+  });
 });

@@ -24,8 +24,8 @@ const ROOT_OPTIONS: Record<string, string> = {
   'elk.direction': 'DOWN',
   'elk.edgeRouting': 'ORTHOGONAL',
   'elk.layered.mergeEdges': 'false',
-  'elk.spacing.nodeNode': '40',
-  'elk.layered.spacing.nodeNodeBetweenLayers': '60',
+  'elk.spacing.nodeNode': '30',
+  'elk.layered.spacing.nodeNodeBetweenLayers': '44',
   'elk.spacing.edgeNode': '22',
   'elk.spacing.edgeEdge': '12',
   'elk.layered.spacing.edgeNodeBetweenLayers': '22',
@@ -34,16 +34,15 @@ const ROOT_OPTIONS: Record<string, string> = {
   'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
   'elk.json.edgeCoords': 'ROOT',
   'elk.json.shapeCoords': 'ROOT',
-  'elk.padding': '[top=40,left=40,bottom=40,right=40]',
+  'elk.padding': '[top=8,left=8,bottom=8,right=8]',
   'elk.layered.nodePlacement.strategy': 'NETWORK_SIMPLEX',
-  // Bound the nodes per layer so big diagrams come out roughly as tall as wide (like the course diagrams)
-  'elk.layered.layering.strategy': 'COFFMAN_GRAHAM',
 };
 
-/** Max real nodes per layer: ~sqrt(n)/2, at least 3. */
-export function layerBound(nodeCount: number): number {
-  return Math.max(3, Math.round(Math.sqrt(nodeCount) / 2));
-}
+/** Gap between packed clusters, and the margin around the whole diagram. */
+const CLUSTER_GAP = 70;
+const MARGIN = 40;
+/** Target width:height of the packed diagram (the course's large diagrams are roughly 1.3:1). */
+const TARGET_RATIO = 1.4;
 
 const elk = new ELK();
 
@@ -98,11 +97,57 @@ export function buildElkGraph(d: Diagram): ElkNode {
   for (const n of d.notes) if (n.attachedTo) edges.push({ id: `note:${n.id}`, sources: [n.attachedTo], targets: [n.id] });
   for (const l of d.lollipops) for (const c of l.realizedBy) edges.push({ id: `lol:${l.id}:${c}`, sources: [c], targets: [l.id] });
 
-  const layoutOptions = { ...ROOT_OPTIONS, 'elk.layered.layering.coffmanGraham.layerBound': String(layerBound(d.classes.length)) };
-  return { id: 'root', layoutOptions, children, edges };
+  return { id: 'root', layoutOptions: { ...ROOT_OPTIONS }, children, edges };
 }
 
-export async function layoutDiagram(d: Diagram): Promise<Layout> {
+/** Split a diagram into its connected clusters (classes joined by any relation, note, lollipop or package). */
+export function clusters(d: Diagram): Diagram[] {
+  const parent = new Map<string, string>(d.classes.map((c) => [c.id, c.id]));
+  const find = (x: string): string => { while (parent.get(x) !== x) x = parent.get(x)!; return x; };
+  const union = (a: string, b: string) => { if (parent.has(a) && parent.has(b)) parent.set(find(a), find(b)); };
+  for (const r of d.relations) union(r.from, r.to);
+  for (const l of d.lollipops) for (const c of l.realizedBy.slice(1)) union(l.realizedBy[0], c);
+  for (const p of d.packages) for (const c of p.classIds.slice(1)) union(p.classIds[0], c);
+  const groups = new Map<string, Set<string>>();
+  for (const c of d.classes) {
+    const root = find(c.id);
+    if (!groups.has(root)) groups.set(root, new Set());
+    groups.get(root)!.add(c.id);
+  }
+  return [...groups.values()].map((ids) => ({
+    ...d,
+    classes: d.classes.filter((c) => ids.has(c.id)),
+    relations: d.relations.filter((r) => ids.has(r.from)),
+    notes: d.notes.filter((n) => n.attachedTo && ids.has(n.attachedTo)),
+    lollipops: d.lollipops.filter((l) => l.realizedBy.some((c) => ids.has(c))),
+    packages: d.packages.filter((p) => p.classIds.some((c) => ids.has(c))),
+  }));
+}
+
+interface Placed { w: number; h: number; x: number; y: number }
+
+/**
+ * Shelf packing: biggest clusters first, filling rows up to a width chosen so the whole block comes out
+ * near TARGET_RATIO. Keeps unrelated clusters close together instead of strung out in one long row.
+ */
+export function packClusters(sizes: { w: number; h: number }[]): { placed: Placed[]; width: number; height: number } {
+  const area = sizes.reduce((a, s) => a + (s.w + CLUSTER_GAP) * (s.h + CLUSTER_GAP), 0);
+  const widest = Math.max(...sizes.map((s) => s.w));
+  const rowWidth = Math.max(widest, Math.sqrt(area * TARGET_RATIO));
+  const order = sizes.map((s, i) => ({ ...s, i })).sort((a, b) => b.h - a.h || b.w - a.w);
+  const placed: Placed[] = new Array(sizes.length);
+  let x = 0, y = 0, rowH = 0, width = 0;
+  for (const s of order) {
+    if (x > 0 && x + s.w > rowWidth) { y += rowH + CLUSTER_GAP; x = 0; rowH = 0; }
+    placed[s.i] = { w: s.w, h: s.h, x, y };
+    x += s.w + CLUSTER_GAP;
+    rowH = Math.max(rowH, s.h);
+    width = Math.max(width, x - CLUSTER_GAP);
+  }
+  return { placed, width, height: y + rowH };
+}
+
+async function layoutCluster(d: Diagram): Promise<Layout> {
   const out = await elk.layout(buildElkGraph(d));
   const boxes: Layout['boxes'] = {};
   const visit = (n: ElkNode) => {
@@ -127,4 +172,19 @@ export async function layoutDiagram(d: Diagram): Promise<Layout> {
   };
   collect(out);
   return { width: out.width ?? 0, height: out.height ?? 0, boxes, edges };
+}
+
+/** Lay out each cluster on its own (short, local edges), then pack the clusters into a compact block. */
+export async function layoutDiagram(d: Diagram): Promise<Layout> {
+  const parts = clusters(d);
+  const laid = await Promise.all(parts.map(layoutCluster));
+  const { placed, width, height } = packClusters(laid.map((l) => ({ w: l.width, h: l.height })));
+  const boxes: Layout['boxes'] = {};
+  const edges: Layout['edges'] = {};
+  laid.forEach((l, i) => {
+    const dx = placed[i].x + MARGIN, dy = placed[i].y + MARGIN;
+    for (const [id, b] of Object.entries(l.boxes)) boxes[id] = { ...b, x: b.x + dx, y: b.y + dy };
+    for (const [id, pts] of Object.entries(l.edges)) edges[id] = pts.map((p) => ({ x: p.x + dx, y: p.y + dy }));
+  });
+  return { width: width + 2 * MARGIN, height: height + 2 * MARGIN, boxes, edges };
 }

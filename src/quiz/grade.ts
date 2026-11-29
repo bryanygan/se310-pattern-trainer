@@ -94,3 +94,56 @@ export function grade(key: AnswerKey, tags: UserTag[], clues: Partial<Record<Pat
   const percent = totalPossible ? Math.round((100 * (patternScore.earned + roleScore.earned)) / totalPossible) : 100;
   return { patternScore, roleScore, percent, matched, missed, extras };
 }
+
+/* ---------------- quick progress check ---------------- */
+
+export type TagStatus = 'right' | 'wrong';
+
+export interface ProgressResult {
+  patternsFound: number;
+  patternsTotal: number;
+  rolesRight: number;
+  rolesTagged: number;
+  /** one entry per group the student tagged (pattern + instance number) */
+  groups: { pattern: PatternName; instance: number; isPattern: boolean; rolesRight: number; rolesTagged: number }[];
+  /** keyed by tagKey(tag) */
+  tagStatus: Record<string, TagStatus>;
+}
+
+export const tagKey = (t: UserTag): string => `${t.classId}|${t.pattern}|${t.instance}`;
+
+/**
+ * Feedback on what the student has tagged so far, without giving the answer away: it says whether each tagged
+ * group is a real instance of that pattern and which tagged roles are right, but never which patterns or roles
+ * are still missing. Uses the same matching as grade(), so the final score agrees with it.
+ */
+export function checkProgress(key: AnswerKey, tags: UserTag[]): ProgressResult {
+  const r = grade(key, tags, {});
+  const matchedRoles = new Map<string, Map<string, boolean>>();
+  for (const m of r.matched) {
+    const inst = key.instances.find((i) => i.id === m.instanceId)!;
+    matchedRoles.set(`${inst.pattern}#${m.userGroup}`, new Map(m.roles.filter((x) => x.given !== undefined).map((x) => [x.classId, x.ok])));
+  }
+  const tagStatus: Record<string, TagStatus> = {};
+  const groups = new Map<string, ProgressResult['groups'][number]>();
+  for (const t of tags) {
+    if (t.pattern === 'Not a pattern') continue;
+    const gk = `${t.pattern}#${t.instance}`;
+    const roles = matchedRoles.get(gk);
+    const ok = roles?.get(t.classId) === true;
+    tagStatus[tagKey(t)] = ok ? 'right' : 'wrong';
+    const g = groups.get(gk) ?? { pattern: t.pattern, instance: t.instance, isPattern: !!roles, rolesRight: 0, rolesTagged: 0 };
+    g.rolesTagged++;
+    if (ok) g.rolesRight++;
+    groups.set(gk, g);
+  }
+  const list = [...groups.values()].sort((a, b) => a.pattern.localeCompare(b.pattern) || a.instance - b.instance);
+  return {
+    patternsFound: r.matched.length,
+    patternsTotal: key.instances.length,
+    rolesRight: list.reduce((a, g) => a + g.rolesRight, 0),
+    rolesTagged: list.reduce((a, g) => a + g.rolesTagged, 0),
+    groups: list,
+    tagStatus,
+  };
+}
