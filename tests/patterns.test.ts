@@ -133,3 +133,52 @@ describe('creational negatives', () => {
     expect(TEMPLATES['Singleton']!.validate(d, inst).join(' ')).toMatch(/static/);
   });
 });
+
+describe('behavioral and composite negatives', () => {
+  it('Decorator: a decorator that only aggregates Component is rejected', () => {
+    const { d, inst } = firstValid('Decorator');
+    const dec = role(inst, 'Decorator')[0];
+    d.relations = d.relations.filter((r) => !(r.from === dec && (r.kind === 'generalization' || r.kind === 'realization')));
+    expect(TEMPLATES['Decorator']!.validate(d, inst).join(' ')).toMatch(/Decorator must both inherit from and aggregate Component/);
+  });
+
+  it('Observer: an observer without update is rejected', () => {
+    const { d, inst } = firstValid('Observer');
+    const o = d.classes.find((c) => c.id === role(inst, 'Observer')[0])!;
+    o.methods = o.methods.filter((m) => m.name !== 'update');
+    expect(TEMPLATES['Observer']!.validate(d, inst).join(' ')).toMatch(/update/);
+  });
+
+  it('Composite: a composite that does not aggregate components is rejected', () => {
+    const { d, inst } = firstValid('Composite');
+    const comp = role(inst, 'Composite')[0];
+    d.relations = d.relations.filter((r) => !(r.from === comp && r.kind === 'aggregation'));
+    expect(TEMPLATES['Composite']!.validate(d, inst).join(' ')).toMatch(/Composite must aggregate Components/);
+  });
+
+  it('Iterator: two collections with the same storage are rejected', () => {
+    const { d, inst } = firstValid('Iterator', 'twoCollections');
+    const [a, b] = role(inst, 'Concrete Aggregate').map((id) => d.classes.find((c) => c.id === id)!);
+    b.attributes = a.attributes.map((m) => ({ ...m }));
+    expect(TEMPLATES['Iterator']!.validate(d, inst).join(' ')).toMatch(/different internal storage/);
+  });
+
+  it('Command: a concrete command without a receiver link is rejected', () => {
+    const { d, inst } = firstValid('Command');
+    const cc = role(inst, 'Concrete Command');
+    const rec = role(inst, 'Receiver');
+    d.relations = d.relations.filter((r) => !(cc.includes(r.from) && rec.includes(r.to)) && !(rec.includes(r.from) && cc.includes(r.to)));
+    const cmd = role(inst, 'Command')[0];
+    d.relations = d.relations.filter((r) => !(r.from === cmd && rec.includes(r.to)) && !(rec.includes(r.from) && r.to === cmd));
+    expect(TEMPLATES['Command']!.validate(d, inst).join(' ')).toMatch(/Receiver/);
+  });
+
+  it('Template Method: overriding the template method is rejected', () => {
+    const { d, inst } = firstValid('Template Method');
+    const abs = d.classes.find((c) => c.id === role(inst, 'Abstract Class')[0])!;
+    const tm = abs.methods.find((m) => !m.isAbstract && m.name !== abs.name)!;
+    const cc = d.classes.find((c) => c.id === role(inst, 'Concrete Class')[0])!;
+    cc.methods.push({ ...tm });
+    expect(TEMPLATES['Template Method']!.validate(d, inst).join(' ')).toMatch(/template method must not be overridden/);
+  });
+});

@@ -8,11 +8,17 @@ import { factoryMethod } from './factoryMethod';
 import { abstractFactory } from './abstractFactory';
 import { builderPattern } from './builder';
 import { singleton } from './singleton';
+import { decorator } from './decorator';
+import { observer } from './observer';
+import { composite } from './composite';
+import { iteratorPattern } from './iterator';
+import { command } from './command';
+import { templateMethod } from './templateMethod';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyTemplate = PatternTemplate<any> & PatternTemplate<Theme>;
 
-export const TEMPLATES: Partial<Record<PatternName, AnyTemplate>> = {
+export const TEMPLATES: Record<PatternName, AnyTemplate> = {
   'Strategy': strategy,
   'Bridge': bridge,
   'Adapter': adapter,
@@ -21,4 +27,10 @@ export const TEMPLATES: Partial<Record<PatternName, AnyTemplate>> = {
   'Abstract Factory': abstractFactory,
   'Builder': builderPattern,
   'Singleton': singleton,
+  'Decorator': decorator,
+  'Observer': observer,
+  'Composite': composite,
+  'Iterator': iteratorPattern,
+  'Command': command,
+  'Template Method': templateMethod,
 };
