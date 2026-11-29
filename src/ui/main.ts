@@ -31,6 +31,8 @@ interface State {
 }
 
 const app = document.getElementById('app')!;
+/** Inside a claude.ai Artifact, downloads and query strings do not work, so those features are hidden. */
+const inArtifact = app.dataset.host === 'artifact';
 const q = location.search.slice(1);
 const saved = loadSavedOptions();
 const state: State = {
@@ -57,7 +59,7 @@ const toolbar = h('header.toolbar', {},
     zoomLabel,
     h('button.icon', { type: 'button', title: 'Zoom in', 'aria-label': 'Zoom in', onclick: () => { viewport.zoomBy(1.25); syncZoom(); } }, '+'),
     h('button', { type: 'button', title: 'Fit diagram (F)', onclick: () => { viewport.fit(); syncZoom(); } }, 'Fit'),
-    h('button', { type: 'button', onclick: () => downloadSvg() }, 'Save SVG'),
+    inArtifact ? null : h('button', { type: 'button', onclick: () => downloadSvg() }, 'Save SVG'),
     h('button', { type: 'button', onclick: () => openCheatSheet() }, 'Cheat sheet'),
     seedChip));
 const main = h('main.workspace', {});
@@ -72,11 +74,13 @@ modeQuiz.addEventListener('click', () => setMode('quiz'));
 modeStudy.addEventListener('click', () => setMode('study'));
 checkBtn.addEventListener('click', () => check());
 seedChip.addEventListener('click', async () => {
+  // in an Artifact the URL can't carry options, so share the seed (Setup → Seed regenerates the same diagram)
+  const text = inArtifact ? state.opts.seed : location.href;
   try {
-    await navigator.clipboard.writeText(location.href);
-    flash('Link copied');
+    await navigator.clipboard.writeText(text);
+    flash(inArtifact ? `Seed "${text}" copied. Paste it in Setup to get this diagram again.` : 'Link copied');
   } catch {
-    flash(location.href);
+    flash(text);
   }
 });
 viewport.onClassClick = (id) => {
@@ -112,7 +116,9 @@ async function generate() {
   try {
     const { diagram, layout } = await generateLaidOut(state.opts);
     Object.assign(state, { diagram, layout, tags: [], mode: 'quiz', selected: undefined, result: undefined, revealed: false, focus: undefined });
-    history.replaceState(null, '', `?${serializeOptions(state.opts)}`);
+    if (!inArtifact) {
+      try { history.replaceState(null, '', `?${serializeOptions(state.opts)}`); } catch { /* sandboxed */ }
+    }
     saveOptions(state.opts);
   } catch (err) {
     state.error = err instanceof GenerationError ? err.message : `Something went wrong: ${(err as Error).message}`;
