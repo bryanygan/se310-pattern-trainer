@@ -1,0 +1,54 @@
+# SE310 Pattern Trainer
+
+Generates large StarUML-style UML class diagrams with hidden design patterns (and look-alike traps) for
+practising the SE310 final: tag every pattern and role, check your score, then study the answer key and
+cheat sheet. The build is one self-contained `dist/index.html` that also works offline by double-click.
+
+## Develop
+
+```sh
+npm ci
+npm run dev        # local dev server
+npm test           # unit + generation/layout sweeps (~2 min)
+npm run build      # type-check + single-file build to dist/
+npm run preview    # serve dist/ locally
+```
+
+Requires Node 22.12+ (pinned in `.node-version`).
+
+## Deploy to Cloudflare Pages
+
+The site is fully static: `dist/index.html` plus `dist/_headers` (security headers and a
+content-security policy, copied from `public/_headers`). No Functions, redirects or environment variables
+are needed, and query-string links such as `/?seed=abc&size=exam` work as-is.
+
+### Option A — connect the Git repository (builds on every push)
+
+1. Push this folder to GitHub or GitLab (it is the repository root).
+2. Cloudflare dashboard → **Workers & Pages** → **Create** → **Pages** → **Connect to Git**, pick the repo.
+3. Build settings:
+
+   | Setting | Value |
+   |---|---|
+   | Framework preset | None |
+   | Build command | `npm run build` |
+   | Build output directory | `dist` |
+   | Root directory | *(leave empty)* |
+
+   Cloudflare reads the Node version from `.node-version`, so no `NODE_VERSION` variable is needed.
+4. **Save and Deploy**. You get a `*.pages.dev` URL; add a custom domain under the project's
+   **Custom domains** tab if you want one.
+
+### Option B — upload from your machine (no Git needed)
+
+```sh
+npx wrangler login          # once; opens the browser to authorise
+npm run deploy              # builds, then: wrangler pages deploy (uses wrangler.toml)
+```
+
+The first deploy creates the `se310-pattern-trainer` project (name set in `wrangler.toml`).
+
+## Other builds
+
+- `npm run build:artifact` — writes `dist/artifact.html` for publishing as a claude.ai Artifact.
+- `npm run snapshots` — renders reference screenshots with the system Edge/Chrome into `snapshots/out/`.
