@@ -48,6 +48,8 @@ export interface Trap {
   looksLike: PatternName;
   classIds: string[];
   explanation: string;
+  /** The roles a student would wrongly assign; the imitated pattern's validator must reject them. */
+  guess?: Record<string, string>;
 }
 
 export interface AnswerKey { instances: PatternInstance[]; traps: Trap[] }

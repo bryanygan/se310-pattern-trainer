@@ -102,6 +102,52 @@ export class DiagramBuilder {
     for (const n of this.notes) if (n.attachedTo === dropId) n.attachedTo = keepId;
     for (const l of this.lollipops) l.realizedBy = [...new Set(l.realizedBy.map(swap))];
     for (const p of this.packages) p.classIds = [...new Set(p.classIds.map(swap))];
+    if (drop.name !== keep.name) this.renameType(drop.name, keep.name);
+  }
+
+  /** Replace a class name everywhere it is used as a word: member types, params, constructors, note text. */
+  renameType(oldName: string, newName: string): void {
+    const re = new RegExp(`\\b${oldName.replace(/[^A-Za-z0-9_]/g, '')}\\b`, 'g');
+    const fix = (s?: string) => (s ? s.replace(re, newName) : s);
+    for (const c of this.classes) {
+      if (c.name === oldName) c.name = newName;
+      for (const m of [...c.attributes, ...c.methods]) {
+        m.type = fix(m.type);
+        if (m.name === oldName) m.name = newName;
+        for (const p of m.params ?? []) p.type = fix(p.type)!;
+      }
+      // a merged class may now carry duplicate members (e.g. two constructors that became identical)
+      const seen = new Set<string>();
+      c.methods = c.methods.filter((m) => { const k = memberToString(m); if (seen.has(k)) return false; seen.add(k); return true; });
+    }
+    for (const n of this.notes) n.text = fix(n.text)!;
+  }
+
+  /** Copy everything from `other` into this builder with fresh ids; returns old id → new id. */
+  absorb(other: DiagramBuilder): Map<string, string> {
+    const map = new Map<string, string>();
+    for (const c of other.classes) {
+      const base = slug(c.name);
+      let id = base, n = 1;
+      while (this.classes.some((x) => x.id === id)) id = `${base}_${++n}`;
+      this.classes.push({ ...structuredClone(c), id });
+      map.set(c.id, id);
+    }
+    const m = (x: string) => map.get(x) ?? x;
+    for (const r of other.relations) this.relations.push({ ...r, id: this.uid('r'), from: m(r.from), to: m(r.to) });
+    for (const n of other.notes) this.notes.push({ ...n, id: this.uid('n'), attachedTo: n.attachedTo ? m(n.attachedTo) : undefined });
+    for (const l of other.lollipops) this.lollipop(l.name, l.realizedBy.map(m));
+    for (const p of other.packages) this.pkg(p.name, p.classIds.map(m));
+    return map;
+  }
+
+  snapshot(): string {
+    return JSON.stringify({ c: this.classes, r: this.relations, n: this.notes, l: this.lollipops, p: this.packages, k: this.counter });
+  }
+
+  restore(snap: string): void {
+    const s = JSON.parse(snap);
+    this.classes = s.c; this.relations = s.r; this.notes = s.n; this.lollipops = s.l; this.packages = s.p; this.counter = s.k;
   }
 
   build(): Omit<Diagram, 'answerKey' | 'seed' | 'domain'> {
