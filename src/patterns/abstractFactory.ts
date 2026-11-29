@@ -5,7 +5,7 @@ import type { BuildResult, PatternTemplate, Theme } from './types';
 import { Reasons, abstractSig, concrete, isAbstractType, newInstance, parentKind, pickN, withRole } from './util';
 
 interface ProductLine { name: string; op: string }
-interface Family { prefix: string; factory: string }
+interface Family { prefix: string; factory: string; /** canonical form names products ProductA1 instead of 1ProductA */ suffix?: boolean }
 
 export interface AbstractFactoryTheme extends Theme {
   client: string;
@@ -20,7 +20,7 @@ const T = (t: AbstractFactoryTheme) => t;
 const themes: AbstractFactoryTheme[] = [
   T({ id: 'canonical', domains: [], client: 'Client', clientOp: 'operation', factory: 'AbstractFactory',
     products: [{ name: 'ProductA', op: '+doSomething(): void' }, { name: 'ProductB', op: '+doStuff(): void' }],
-    families: [{ prefix: '1', factory: 'ConcreteFactory1' }, { prefix: '2', factory: 'ConcreteFactory2' }] }),
+    families: [{ prefix: '1', factory: 'ConcreteFactory1', suffix: true }, { prefix: '2', factory: 'ConcreteFactory2', suffix: true }] }),
   T({ id: 'af-gui', domains: ['documents', 'shopping'], client: 'SettingsDialog', clientOp: 'buildWindow', factory: 'WidgetFactory',
     products: [{ name: 'Button', op: '+paint(): void' }, { name: 'Checkbox', op: '+toggle(): void' }, { name: 'ScrollBar', op: '+scrollTo(position: int): void' }],
     families: [{ prefix: 'Windows', factory: 'WindowsWidgetFactory' }, { prefix: 'Mac', factory: 'MacWidgetFactory' }, { prefix: 'Linux', factory: 'LinuxWidgetFactory' }] }),
@@ -53,6 +53,8 @@ const themes: AbstractFactoryTheme[] = [
     families: [{ prefix: 'US', factory: 'USRegionFactory' }, { prefix: 'EU', factory: 'EURegionFactory' }, { prefix: 'Japan', factory: 'JapanRegionFactory' }] }),
 ];
 
+const productName = (f: Family, p: ProductLine) => (f.suffix ? `${p.name}${f.prefix}` : `${f.prefix}${p.name}`);
+
 function build(b: DiagramBuilder, theme: AbstractFactoryTheme, rng: Rng, variant: string): BuildResult {
   const inst = newInstance(b, 'Abstract Factory', variant, theme.id);
   const families = variant === 'threeFamilies' ? theme.families.slice(0, 3) : pickN(rng, theme.families, 2, 2);
@@ -69,10 +71,10 @@ function build(b: DiagramBuilder, theme: AbstractFactoryTheme, rng: Rng, variant
     inst.roles[id] = 'Abstract Product';
     absIds.set(p.name, id);
     for (const f of families) {
-      const cp = b.addClass(`${f.prefix}${p.name}`, 'class', [], [concrete(p.op)]);
+      const cp = b.addClass(productName(f, p), 'class', [], [concrete(p.op)]);
       b.relate(pk.rel, cp, id);
       inst.roles[cp] = 'Concrete Product';
-      cpIds.set(`${f.prefix}${p.name}`, cp);
+      cpIds.set(productName(f, p), cp);
     }
   }
   for (const [i, f] of families.entries()) {
@@ -80,7 +82,7 @@ function build(b: DiagramBuilder, theme: AbstractFactoryTheme, rng: Rng, variant
     b.relate(fpk.rel, cf, af);
     inst.roles[cf] = 'Concrete Factory';
     for (const p of lines) {
-      b.relate('dependency', cf, cpIds.get(`${f.prefix}${p.name}`)!);
+      b.relate('dependency', cf, cpIds.get(productName(f, p))!);
     }
     if (i === 0) b.note(`create${lines[0].name}() {\n  return new ${f.prefix}${lines[0].name}()\n}`, cf);
   }
