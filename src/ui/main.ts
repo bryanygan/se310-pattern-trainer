@@ -6,7 +6,7 @@ import type { Layout } from '../layout/elk';
 import type { Diagram, PatternName } from '../model/answer';
 import { CLUES } from '../patterns/catalog';
 import { checkProgress, grade, tagKey, type GradeResult, type ProgressResult, type UserTag } from '../quiz/grade';
-import { renderDiagram, svgToString, type Overlay } from '../render/svg';
+import { renderDiagram, svgToString, type Overlay, type Theme } from '../render/svg';
 import { openCheatSheet } from './cheatsheet';
 import { h } from './dom';
 import { resultsPanel } from './results';
@@ -15,6 +15,7 @@ import { loadSavedOptions, saveAttempt, saveOptions } from './storage';
 import { instanceColors, studyPanel } from './study';
 import { tagPanel, tagSummary } from './tagPanel';
 import { Viewport } from './viewport';
+import { loadThemeChoice, resolveTheme, saveThemeChoice, toggledChoice, type ThemeChoice } from './theme';
 
 interface State {
   opts: GenOptions;
@@ -32,6 +33,17 @@ interface State {
   error?: string;
 }
 
+/* ---------- theme ---------- */
+const darkQuery = window.matchMedia?.('(prefers-color-scheme: dark)');
+let themeChoice: ThemeChoice = loadThemeChoice();
+const currentTheme = (): Theme => resolveTheme(themeChoice, !!darkQuery?.matches);
+function applyTheme() {
+  const t = currentTheme();
+  document.documentElement.dataset.theme = t;
+  themeBtn.textContent = t === 'dark' ? '☀ Light' : '☾ Dark';
+  themeBtn.title = t === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
+}
+
 const app = document.getElementById('app')!;
 /** Inside a claude.ai Artifact, downloads and query strings do not work, so those features are hidden. */
 const inArtifact = app.dataset.host === 'artifact';
@@ -44,6 +56,7 @@ const state: State = {
 
 /* ---------- layout ---------- */
 
+const themeBtn = h('button', { type: 'button', 'aria-label': 'Toggle dark mode' }, '');
 const seedChip = h('button.chip', { type: 'button', title: 'Copy a link to this exact diagram' });
 const modeQuiz = h('button', { type: 'button', 'data-mode': 'quiz' }, 'Quiz');
 const modeStudy = h('button', { type: 'button', 'data-mode': 'study' }, 'Study');
@@ -64,7 +77,8 @@ const toolbar = h('header.toolbar', {},
     h('button.icon', { type: 'button', title: 'Zoom in', 'aria-label': 'Zoom in', onclick: () => { viewport.zoomBy(1.25); syncZoom(); } }, '+'),
     h('button', { type: 'button', title: 'Fit diagram (F)', onclick: () => { viewport.fit(); syncZoom(); } }, 'Fit'),
     inArtifact ? null : h('button', { type: 'button', onclick: () => downloadSvg() }, 'Save SVG'),
-    h('button', { type: 'button', onclick: () => openCheatSheet() }, 'Cheat sheet'),
+    h('button', { type: 'button', onclick: () => openCheatSheet(currentTheme()) }, 'Cheat sheet'),
+    themeBtn,
     seedChip));
 const main = h('main.workspace', {});
 const side = h('aside.side', {});
@@ -79,6 +93,15 @@ viewport.el.appendChild(hint);
 modeQuiz.addEventListener('click', () => setMode('quiz'));
 modeStudy.addEventListener('click', () => setMode('study'));
 checkBtn.addEventListener('click', () => check());
+themeBtn.addEventListener('click', () => {
+  themeChoice = toggledChoice(themeChoice, !!darkQuery?.matches);
+  saveThemeChoice(themeChoice);
+  applyTheme();
+  draw(true);
+});
+// while the user hasn't picked a theme, follow the OS setting live
+darkQuery?.addEventListener?.('change', () => { if (themeChoice === 'system') { applyTheme(); draw(true); } });
+applyTheme();
 progressBtn.addEventListener('click', () => quickCheck());
 seedChip.addEventListener('click', async () => {
   // in an Artifact the URL can't carry options, so share the seed (Setup → Seed regenerates the same diagram)
@@ -230,11 +253,11 @@ function focusInstance(id: string | undefined) {
 function overlay(): Overlay {
   const d = state.diagram!;
   if (state.mode === 'study') {
-    return { study: { instanceColors: instanceColors(d), showRoleNotes: true, showTraps: true, focusInstance: state.focus } };
+    return { theme: currentTheme(), study: { instanceColors: instanceColors(d, currentTheme()), showRoleNotes: true, showTraps: true, focusInstance: state.focus } };
   }
   const userTags: Overlay['userTags'] = {};
   for (const t of state.tags) (userTags[t.classId] ??= []).push({ ...t, status: state.progress?.tagStatus[tagKey(t)] });
-  return { userTags, selected: state.selected };
+  return { theme: currentTheme(), userTags, selected: state.selected };
 }
 
 function draw(keepView: boolean) {
@@ -258,7 +281,7 @@ function drawSide() {
   if (state.busy) parts.push(h('div.panel', {}, h('div.spinner', {}), h('p.muted', {}, 'Generating and laying out the diagram…')));
   if (state.error) parts.push(h('div.panel.error', {}, h('p', {}, state.error), h('button.primary', { type: 'button', onclick: () => newDiagram() }, 'Try a new seed')));
   if (d && !state.busy) {
-    const colors = instanceColors(d);
+    const colors = instanceColors(d, currentTheme());
     parts.push(h('div.panel.meta', {},
       h('div', {}, h('small', {}, 'Domain'), h('b', {}, DOMAIN_LABELS[d.domain])),
       h('div', {}, h('small', {}, 'Classes'), h('b', {}, String(d.classes.length))),

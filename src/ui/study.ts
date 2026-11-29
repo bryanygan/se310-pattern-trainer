@@ -1,13 +1,18 @@
 import type { Diagram } from '../model/answer';
+import type { Theme } from '../render/svg';
 import { CATALOG } from '../patterns/catalog';
 import { h } from './dom';
 
 /** Instance colours: no reds (red is reserved for traps). */
 export const INSTANCE_PALETTE = ['#1f6feb', '#2da44e', '#8250df', '#d97706', '#0891b2', '#9a6700', '#db2777', '#4d7c0f', '#475569', '#7c3aed'];
 
-export function instanceColors(d: Diagram): Record<string, string> {
+/** Same hues, lifted for dark backgrounds. */
+export const INSTANCE_PALETTE_DARK = ['#58a6ff', '#3fb950', '#bc8cff', '#f0a35e', '#39c5cf', '#d4a72c', '#f778ba', '#8ccf4d', '#9aa7b4', '#a68bff'];
+
+export function instanceColors(d: Diagram, theme: Theme = 'light'): Record<string, string> {
+  const pal = theme === 'dark' ? INSTANCE_PALETTE_DARK : INSTANCE_PALETTE;
   const out: Record<string, string> = {};
-  d.answerKey.instances.forEach((i, k) => { out[i.id] = INSTANCE_PALETTE[k % INSTANCE_PALETTE.length]; });
+  d.answerKey.instances.forEach((i, k) => { out[i.id] = pal[k % pal.length]; });
   return out;
 }
 

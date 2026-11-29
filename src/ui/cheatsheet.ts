@@ -1,18 +1,18 @@
 import { PATTERNS, type PatternName } from '../model/answer';
 import { CATALOG, canonicalDiagram } from '../patterns/catalog';
 import { layoutDiagram } from '../layout/elk';
-import { renderDiagram } from '../render/svg';
+import { renderDiagram, type Theme } from '../render/svg';
 import { h } from './dom';
 import { instanceColors } from './study';
 
 const ORDER: CatalogCategory[] = ['Creational', 'Structural', 'Behavioral'];
 type CatalogCategory = (typeof CATALOG)[PatternName]['category'];
 
-async function card(p: PatternName): Promise<HTMLElement> {
+async function card(p: PatternName, theme: Theme): Promise<HTMLElement> {
   const e = CATALOG[p];
   const d = canonicalDiagram(p);
   const l = await layoutDiagram(d);
-  const svg = renderDiagram(d, l, { study: { instanceColors: instanceColors(d), showRoleNotes: true, showTraps: false } });
+  const svg = renderDiagram(d, l, { theme, study: { instanceColors: instanceColors(d, theme), showRoleNotes: true, showTraps: false } });
   svg.removeAttribute('width');
   svg.removeAttribute('height');
   svg.classList.add('canon');
@@ -30,7 +30,7 @@ async function card(p: PatternName): Promise<HTMLElement> {
 }
 
 /** Full-screen cheat sheet overlay: one card per pattern, grouped by category. */
-export async function openCheatSheet(): Promise<void> {
+export async function openCheatSheet(theme: Theme = 'light'): Promise<void> {
   const nav = h('nav', {}, ORDER.map((cat) => h('div', {}, h('b', {}, cat),
     PATTERNS.filter((p) => CATALOG[p].category === cat).map((p) => h('a', { href: `#card-${p.replace(/\s+/g, '-')}` }, p)))));
   const body = h('div.sheet-body', {}, h('p.muted', {}, 'Drawing the canonical diagrams…'));
@@ -43,7 +43,7 @@ export async function openCheatSheet(): Promise<void> {
   document.body.appendChild(overlay);
   const sections: HTMLElement[] = [];
   for (const cat of ORDER) {
-    const cards = await Promise.all(PATTERNS.filter((p) => CATALOG[p].category === cat).map(card));
+    const cards = await Promise.all(PATTERNS.filter((p) => CATALOG[p].category === cat).map((p) => card(p, theme)));
     sections.push(h('section', {}, h('h2.cat', {}, cat), h('div.cards', {}, cards)));
   }
   body.replaceChildren(...sections);

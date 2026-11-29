@@ -16,16 +16,32 @@ export interface Overlay {
   };
   /** class id currently selected in the tag panel */
   selected?: string;
+  /** colour theme; default light (the StarUML look) */
+  theme?: Theme;
 }
 
-const SHADOW = '#c8c8c8';
+export type Theme = 'light' | 'dark';
+
+export interface UmlPalette {
+  canvas: string; box: string; ink: string; text: string; shadow: string;
+  roleNote: string; trap: string; outlineFill: number;
+}
+
+/** light = the course's StarUML look; dark = low-glare charcoal with soft grey ink (not pure white on black). */
+export const PALETTES: Record<Theme, UmlPalette> = {
+  light: { canvas: '#fff', box: '#fff', ink: '#000', text: '#000', shadow: '#c8c8c8', roleNote: '#fffbe6', trap: '#e00', outlineFill: 0.1 },
+  dark: { canvas: '#16191e', box: '#22262d', ink: '#aab4c0', text: '#e3e8ee', shadow: '#0b0d10', roleNote: '#33301f', trap: '#ff7b72', outlineFill: 0.16 },
+};
+
+/** Palette for the render in progress (rendering is synchronous, so a module slot is safe). */
+let P: UmlPalette = PALETTES.light;
 const DASH = '6 4';
 const NOTE_DASH = '4 3';
 
 type Doc = Document;
 
 function text(doc: Doc, x: number, y: number, s: string, font: keyof typeof FONT, extra: Record<string, string | number> = {}): SVGElement {
-  const t = el(doc, 'text', { x, y, 'font-family': FONT_FAMILY, 'font-size': FONT[font].size, ...extra });
+  const t = el(doc, 'text', { x, y, 'font-family': FONT_FAMILY, 'font-size': FONT[font].size, fill: P.text, ...extra });
   if (FONT[font].bold) t.setAttribute('font-weight', 'bold');
   t.textContent = s;
   return t;
@@ -40,8 +56,8 @@ const isAbstractMember = (c: ClassNode, m: Member) => m.isAbstract || (c.kind ==
 function drawClass(doc: Doc, c: ClassNode, b: Box): SVGGElement {
   const g = el(doc, 'g', { 'data-class-id': c.id, class: 'cls' }) as SVGGElement;
   const size = classBoxSize(c);
-  g.appendChild(el(doc, 'rect', { x: b.x + 4, y: b.y + 4, width: b.w, height: b.h, fill: SHADOW }));
-  g.appendChild(el(doc, 'rect', { x: b.x, y: b.y, width: b.w, height: b.h, fill: '#fff', stroke: '#000', 'stroke-width': 1, class: 'cls-box' }));
+  g.appendChild(el(doc, 'rect', { x: b.x + 4, y: b.y + 4, width: b.w, height: b.h, fill: P.shadow }));
+  g.appendChild(el(doc, 'rect', { x: b.x, y: b.y, width: b.w, height: b.h, fill: P.box, stroke: P.ink, 'stroke-width': 1, class: 'cls-box' }));
   const cx = b.x + b.w / 2;
   let y = b.y + 6;
   if (c.kind === 'interface') {
@@ -52,7 +68,7 @@ function drawClass(doc: Doc, c: ClassNode, b: Box): SVGGElement {
   const nameAttrs: Record<string, string> = { 'text-anchor': 'middle' };
   if (c.kind === 'abstract') nameAttrs['font-style'] = 'italic';
   g.appendChild(text(doc, cx, y - 3, c.name, 'name', nameAttrs));
-  const line = (yy: number) => g.appendChild(el(doc, 'line', { x1: b.x, y1: yy, x2: b.x + b.w, y2: yy, stroke: '#000', 'stroke-width': 1 }));
+  const line = (yy: number) => g.appendChild(el(doc, 'line', { x1: b.x, y1: yy, x2: b.x + b.w, y2: yy, stroke: P.ink, 'stroke-width': 1 }));
   const attrTop = b.y + size.nameH;
   const methTop = attrTop + size.attrH;
   line(attrTop);
@@ -67,7 +83,7 @@ function drawClass(doc: Doc, c: ClassNode, b: Box): SVGGElement {
       if (m.isStatic) t.setAttribute('data-static', 'true');
       g.appendChild(t);
       if (m.isStatic) {
-        g.appendChild(el(doc, 'line', { x1: b.x + PAD_X, y1: baseline + 2, x2: b.x + PAD_X + textWidth(label, 'member') / 1.03, y2: baseline + 2, stroke: '#000', 'stroke-width': 0.8, class: 'underline' }));
+        g.appendChild(el(doc, 'line', { x1: b.x + PAD_X, y1: baseline + 2, x2: b.x + PAD_X + textWidth(label, 'member') / 1.03, y2: baseline + 2, stroke: P.text, 'stroke-width': 0.8, class: 'underline' }));
       }
     });
   };
@@ -81,7 +97,7 @@ function drawNote(doc: Doc, id: string, body: string, b: Box): SVGGElement {
   const f = 10;
   g.appendChild(el(doc, 'path', {
     d: `M${b.x},${b.y} H${b.x + b.w - f} L${b.x + b.w},${b.y + f} V${b.y + b.h} H${b.x} Z M${b.x + b.w - f},${b.y} V${b.y + f} H${b.x + b.w}`,
-    fill: '#fff', stroke: '#000', 'stroke-width': 1,
+    fill: P.box, stroke: P.ink, 'stroke-width': 1,
   }));
   body.split('\n').forEach((ln, i) => {
     const indent = ln.match(/^ */)![0].length;
@@ -115,11 +131,11 @@ function drawHead(doc: Doc, g: SVGElement, head: Exclude<Head, null>, tip: Point
   const px = -dir.y, py = dir.x;
   const at = (back: number, side: number) => `${(tip.x - dir.x * back + px * side).toFixed(1)},${(tip.y - dir.y * back + py * side).toFixed(1)}`;
   if (head === 'triangle') {
-    g.appendChild(el(doc, 'path', { d: `M${at(0, 0)} L${at(14, 7)} L${at(14, -7)} Z`, fill: '#fff', stroke: '#000', 'stroke-width': 1, class: 'head', 'data-head': head }));
+    g.appendChild(el(doc, 'path', { d: `M${at(0, 0)} L${at(14, 7)} L${at(14, -7)} Z`, fill: P.box, stroke: P.ink, 'stroke-width': 1, class: 'head', 'data-head': head }));
   } else if (head === 'arrow') {
-    g.appendChild(el(doc, 'path', { d: `M${at(0, 0)} L${at(10, 5)} M${at(0, 0)} L${at(10, -5)}`, fill: 'none', stroke: '#000', 'stroke-width': 1, class: 'head', 'data-head': head }));
+    g.appendChild(el(doc, 'path', { d: `M${at(0, 0)} L${at(10, 5)} M${at(0, 0)} L${at(10, -5)}`, fill: 'none', stroke: P.ink, 'stroke-width': 1, class: 'head', 'data-head': head }));
   } else {
-    g.appendChild(el(doc, 'path', { d: `M${at(0, 0)} L${at(9, 5)} L${at(18, 0)} L${at(9, -5)} Z`, fill: head === 'diamond-filled' ? '#000' : '#fff', stroke: '#000', 'stroke-width': 1, class: 'head', 'data-head': head }));
+    g.appendChild(el(doc, 'path', { d: `M${at(0, 0)} L${at(9, 5)} L${at(18, 0)} L${at(9, -5)} Z`, fill: head === 'diamond-filled' ? P.ink : P.box, stroke: P.ink, 'stroke-width': 1, class: 'head', 'data-head': head }));
   }
   const back = HEAD_LEN[head];
   return { x: tip.x - dir.x * back, y: tip.y - dir.y * back };
@@ -162,7 +178,7 @@ function drawRelation(doc: Doc, r: Relation, pts: Point[], parent: SVGElement): 
     if (end) line[line.length - 1] = drawHead(doc, g, end, pts[pts.length - 1], unit(pts[pts.length - 2], pts[pts.length - 1]));
     if (start) line[0] = drawHead(doc, g, start, pts[0], unit(pts[1], pts[0]));
   }
-  const attrs: Record<string, string | number> = { d: pathD(line), fill: 'none', stroke: '#000', 'stroke-width': 1, 'data-rel-id': r.id };
+  const attrs: Record<string, string | number> = { d: pathD(line), fill: 'none', stroke: P.ink, 'stroke-width': 1, 'data-rel-id': r.id };
   if (dashed) attrs['stroke-dasharray'] = DASH;
   g.insertBefore(el(doc, 'path', attrs), g.firstChild);
   const mult = (m: string | undefined, fromEnd: boolean) => {
@@ -185,12 +201,13 @@ function outlineBox(b: Box, pad: number): Record<string, number> {
 }
 
 export function renderDiagram(d: Diagram, l: Layout, overlay: Overlay = {}, doc: Doc = document): SVGSVGElement {
+  P = PALETTES[overlay.theme ?? 'light'];
   const margin = 60; // room for badges/role notes above the top row
   const svg = el(doc, 'svg', {
     xmlns: 'http://www.w3.org/2000/svg', width: Math.ceil(l.width), height: Math.ceil(l.height + margin),
     viewBox: `0 ${-margin} ${Math.ceil(l.width)} ${Math.ceil(l.height + margin)}`, 'font-family': FONT_FAMILY,
   }) as SVGSVGElement;
-  svg.appendChild(el(doc, 'rect', { x: 0, y: -margin, width: l.width, height: l.height + margin, fill: '#fff', class: 'bg' }));
+  svg.appendChild(el(doc, 'rect', { x: 0, y: -margin, width: l.width, height: l.height + margin, fill: P.canvas, class: 'bg' }));
 
   const study = overlay.study;
   const focusRoles = study?.focusInstance ? d.answerKey.instances.find((i) => i.id === study.focusInstance)?.roles : undefined;
@@ -202,8 +219,8 @@ export function renderDiagram(d: Diagram, l: Layout, overlay: Overlay = {}, doc:
     if (!b) continue;
     const g = el(doc, 'g', { class: 'pkg' });
     const tabW = Math.max(80, textWidth(p.name, 'name') * 0.6);
-    g.appendChild(el(doc, 'rect', { x: b.x, y: b.y - 14, width: tabW, height: 14, fill: '#fff', stroke: '#000' }));
-    g.appendChild(el(doc, 'rect', { x: b.x, y: b.y, width: b.w, height: b.h, fill: '#fff', stroke: '#000' }));
+    g.appendChild(el(doc, 'rect', { x: b.x, y: b.y - 14, width: tabW, height: 14, fill: P.box, stroke: P.ink }));
+    g.appendChild(el(doc, 'rect', { x: b.x, y: b.y, width: b.w, height: b.h, fill: P.box, stroke: P.ink }));
     g.appendChild(text(doc, b.x + b.w / 2, b.y + 20, p.name, 'name', { 'text-anchor': 'middle' }));
     svg.appendChild(g);
   }
@@ -220,7 +237,7 @@ export function renderDiagram(d: Diagram, l: Layout, overlay: Overlay = {}, doc:
         if (!b) continue;
         const k = depth.get(id) ?? 0;
         depth.set(id, k + 1);
-        layer.appendChild(el(doc, 'rect', { ...outlineBox(b, 6 + 6 * k), fill: color, 'fill-opacity': 0.1, stroke: color, 'stroke-width': 3, class: 'instance-outline', 'data-instance': inst.id }));
+        layer.appendChild(el(doc, 'rect', { ...outlineBox(b, 6 + 6 * k), fill: color, 'fill-opacity': P.outlineFill, stroke: color, 'stroke-width': 3, class: 'instance-outline', 'data-instance': inst.id }));
       }
     }
     if (study.showTraps) {
@@ -228,7 +245,7 @@ export function renderDiagram(d: Diagram, l: Layout, overlay: Overlay = {}, doc:
         for (const id of t.classIds) {
           const b = l.boxes[id];
           if (!b) continue;
-          const r = el(doc, 'rect', { ...outlineBox(b, 6), fill: '#e00', 'fill-opacity': 0.05, stroke: '#e00', 'stroke-width': 2, 'stroke-dasharray': '7 5', class: 'trap-outline' });
+          const r = el(doc, 'rect', { ...outlineBox(b, 6), fill: P.trap, 'fill-opacity': 0.05, stroke: P.trap, 'stroke-width': 2, 'stroke-dasharray': '7 5', class: 'trap-outline' });
           const title = el(doc, 'title', {});
           title.textContent = `Trap (not a ${t.looksLike}): ${t.explanation}`;
           r.appendChild(title);
@@ -252,12 +269,12 @@ export function renderDiagram(d: Diagram, l: Layout, overlay: Overlay = {}, doc:
   }
   for (const n of d.notes) {
     const pts = l.edges[`note:${n.id}`];
-    if (pts) edgeLayer.appendChild(el(doc, 'path', { d: pathD(pts), fill: 'none', stroke: '#000', 'stroke-dasharray': NOTE_DASH, class: 'note-anchor', opacity: n.attachedTo ? dim(n.attachedTo) : 1 }));
+    if (pts) edgeLayer.appendChild(el(doc, 'path', { d: pathD(pts), fill: 'none', stroke: P.ink, 'stroke-dasharray': NOTE_DASH, class: 'note-anchor', opacity: n.attachedTo ? dim(n.attachedTo) : 1 }));
   }
   for (const lp of d.lollipops) {
     for (const c of lp.realizedBy) {
       const pts = l.edges[`lol:${lp.id}:${c}`];
-      if (pts) edgeLayer.appendChild(el(doc, 'path', { d: pathD(pts), fill: 'none', stroke: '#000', class: 'lollipop-edge', opacity: dim(c) }));
+      if (pts) edgeLayer.appendChild(el(doc, 'path', { d: pathD(pts), fill: 'none', stroke: P.ink, class: 'lollipop-edge', opacity: dim(c) }));
     }
   }
   svg.appendChild(edgeLayer);
@@ -267,7 +284,7 @@ export function renderDiagram(d: Diagram, l: Layout, overlay: Overlay = {}, doc:
     const b = l.boxes[lp.id];
     if (!b) continue;
     const g = el(doc, 'g', { class: 'lollipop' });
-    g.appendChild(el(doc, 'circle', { cx: b.x + b.w / 2, cy: b.y + b.h / 2, r: LOLLIPOP_R, fill: '#fff', stroke: '#000', 'stroke-width': 1.2 }));
+    g.appendChild(el(doc, 'circle', { cx: b.x + b.w / 2, cy: b.y + b.h / 2, r: LOLLIPOP_R, fill: P.box, stroke: P.ink, 'stroke-width': 1.2 }));
     g.appendChild(text(doc, b.x + b.w / 2, b.y + b.h + 16, lp.name, 'name', { 'text-anchor': 'middle' }));
     svg.appendChild(g);
   }
@@ -307,8 +324,8 @@ export function renderDiagram(d: Diagram, l: Layout, overlay: Overlay = {}, doc:
         const title = el(doc, 'title', {});
         title.textContent = `${role} in ${inst.pattern}`;
         g.appendChild(title);
-        g.appendChild(el(doc, 'path', { d: `M${x},${y} H${x + w - 7} L${x + w},${y + 7} V${y + 18} H${x} Z`, fill: '#fffbe6', stroke: color, 'stroke-width': 1.5 }));
-        g.appendChild(text(doc, x + PAD_X, y + 13, label, 'note', { fill: '#000', 'font-weight': 'bold' }));
+        g.appendChild(el(doc, 'path', { d: `M${x},${y} H${x + w - 7} L${x + w},${y + 7} V${y + 18} H${x} Z`, fill: P.roleNote, stroke: color, 'stroke-width': 1.5 }));
+        g.appendChild(text(doc, x + PAD_X, y + 13, label, 'note', { fill: P.text, 'font-weight': 'bold' }));
         layer.appendChild(g);
       }
     }

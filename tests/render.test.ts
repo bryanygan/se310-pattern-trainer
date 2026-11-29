@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { renderDiagram } from '../src/render/svg';
+import { PALETTES, renderDiagram } from '../src/render/svg';
 import { layoutDiagram } from '../src/layout/elk';
 import { DiagramBuilder } from '../src/model/diagram';
 import type { Diagram } from '../src/model/answer';
@@ -113,5 +113,24 @@ describe('renderDiagram', () => {
     expect(tags.map((t) => t.getAttribute('data-status')).sort()).toEqual(['right', 'wrong']);
     expect(tags.find((t) => t.getAttribute('data-status') === 'right')!.textContent).toMatch(/^✓/);
     expect(tags.find((t) => t.getAttribute('data-status') === 'wrong')!.textContent).toMatch(/^✗/);
+  });
+
+  it('dark theme recolours canvas, boxes, lines and text; light theme keeps the StarUML look', async () => {
+    const { d, l, ids } = await sample();
+    const light = renderDiagram(d, l);
+    const dark = renderDiagram(d, l, { theme: 'dark' });
+    const box = (svg: SVGSVGElement) => svg.querySelector(`[data-class-id="${ids.conc}"] .cls-box`)!;
+    expect(box(light).getAttribute('fill')).toBe(PALETTES.light.box);
+    expect(PALETTES.light.box).toBe('#fff');
+    expect(box(dark).getAttribute('fill')).toBe(PALETTES.dark.box);
+    expect(box(dark).getAttribute('stroke')).toBe(PALETTES.dark.ink);
+    expect(dark.querySelector('.bg')!.getAttribute('fill')).toBe(PALETTES.dark.canvas);
+    const texts = [...dark.querySelectorAll(`[data-class-id="${ids.conc}"] text`)];
+    expect(texts.length).toBeGreaterThan(0);
+    for (const t of texts) expect(t.getAttribute('fill')).toBe(PALETTES.dark.text);
+    expect(pathFor(dark, ids.g).getAttribute('stroke')).toBe(PALETTES.dark.ink);
+    // the hollow triangle stays hollow (filled with the box colour), not black
+    const tri = pathFor(dark, ids.g).parentElement!.querySelector('[data-head]')!;
+    expect(tri.getAttribute('fill')).toBe(PALETTES.dark.box);
   });
 });
