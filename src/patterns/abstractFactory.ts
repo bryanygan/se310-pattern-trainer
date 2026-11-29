@@ -84,7 +84,7 @@ function build(b: DiagramBuilder, theme: AbstractFactoryTheme, rng: Rng, variant
     for (const p of lines) {
       b.relate('dependency', cf, cpIds.get(productName(f, p))!);
     }
-    if (i === 0) b.note(`create${lines[0].name}() {\n  return new ${f.prefix}${lines[0].name}()\n}`, cf);
+    if (i === 0) b.note(`create${lines[0].name}() {\n  return new ${productName(f, lines[0])}()\n}`, cf);
   }
   const cl = b.addClass(theme.client, 'class', [`-factory: ${theme.factory}`], [`+${theme.clientOp}(factory: ${theme.factory}): void`]);
   b.relate('aggregation', cl, af);
