@@ -20,7 +20,7 @@ export class DiagramBuilder {
   packages: Package[] = [];
   private counter = 0;
 
-  private nextId(prefix: string): string {
+  uid(prefix: string): string {
     return `${prefix}${++this.counter}`;
   }
 
@@ -50,13 +50,13 @@ export class DiagramBuilder {
   }
 
   relate(kind: RelKind, from: string, to: string, opts: RelOpts = {}): string {
-    const id = this.nextId('r');
+    const id = this.uid('r');
     this.relations.push({ id, kind, from, to, ...opts });
     return id;
   }
 
   note(text: string, attachedTo?: string): string {
-    const id = this.nextId('n');
+    const id = this.uid('n');
     this.notes.push({ id, text, attachedTo });
     return id;
   }
@@ -67,13 +67,13 @@ export class DiagramBuilder {
       for (const r of realizedBy) if (!existing.realizedBy.includes(r)) existing.realizedBy.push(r);
       return existing.id;
     }
-    const id = this.nextId('l');
+    const id = this.uid('l');
     this.lollipops.push({ id, name, realizedBy: [...realizedBy] });
     return id;
   }
 
   pkg(name: string, classIds: string[]): string {
-    const id = this.nextId('p');
+    const id = this.uid('p');
     this.packages.push({ id, name, classIds: [...classIds] });
     return id;
   }

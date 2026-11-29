@@ -1,0 +1,91 @@
+import { describe, expect, it } from 'vitest';
+import { DiagramBuilder } from '../src/model/diagram';
+import { OPTIONAL_ROLES, ROLES, type Diagram, type PatternInstance, type PatternName } from '../src/model/answer';
+import { DOMAINS } from '../src/domains/domains';
+import { Rng } from '../src/generator/rng';
+import { TEMPLATES } from '../src/patterns/index';
+import type { Theme } from '../src/patterns/types';
+
+/** Build one instance into a fresh diagram. */
+export function buildOne(p: PatternName, theme: Theme, variant: string, seed: string): { d: Diagram; inst: PatternInstance } {
+  const b = new DiagramBuilder();
+  const t = TEMPLATES[p]!;
+  const { instance } = t.build(b, theme, new Rng(seed), variant);
+  return { d: b.toDiagram({ answerKey: { instances: [instance], traps: [] } }), inst: instance };
+}
+
+function firstValid(p: PatternName, variant?: string): { d: Diagram; inst: PatternInstance } {
+  const t = TEMPLATES[p]!;
+  const theme = t.themes.find((th) => th.domains.length > 0 && (!variant || t.variantsFor(th).includes(variant)))!;
+  return buildOne(p, theme, variant ?? t.variantsFor(theme)[0], 'neg');
+}
+
+const role = (inst: PatternInstance, r: string) => Object.keys(inst.roles).filter((id) => inst.roles[id] === r);
+
+describe('pattern templates: positive sweep', () => {
+  for (const p of Object.keys(TEMPLATES) as PatternName[]) {
+    const t = TEMPLATES[p]!;
+    it(`${p}: every theme x variant x seed validates (>=1000 builds)`, () => {
+      const combos = t.themes.filter((th) => th.domains.length > 0)
+        .flatMap((th) => t.variantsFor(th).map((v) => [th, v] as const));
+      const seedsPer = Math.ceil(1000 / combos.length);
+      let builds = 0;
+      for (const [th, v] of combos) {
+        for (let s = 0; s < seedsPer; s++) {
+          const { d, inst } = buildOne(p, th, v, `${th.id}-${v}-${s}`);
+          const reasons = t.validate(d, inst);
+          if (reasons.length) throw new Error(`${p}/${th.id}/${v}/${s}: ${reasons.join('; ')}`);
+          for (const r of Object.values(inst.roles)) expect(ROLES[p]).toContain(r);
+          for (const r of ROLES[p]) {
+            if (!OPTIONAL_ROLES.includes(r)) expect(Object.values(inst.roles), `${p} missing ${r}`).toContain(r);
+          }
+          for (const id of Object.keys(inst.roles)) expect(d.classes.some((c) => c.id === id)).toBe(true);
+          builds++;
+        }
+      }
+      expect(builds).toBeGreaterThanOrEqual(1000);
+    });
+
+    it(`${p}: every domain has at least one theme`, () => {
+      for (const dom of DOMAINS) expect(t.themes.some((th) => th.domains.includes(dom)), `${p} has no theme for ${dom}`).toBe(true);
+    });
+  }
+});
+
+describe('pattern templates: negatives', () => {
+  it('Strategy: removing Context->Strategy aggregation is rejected', () => {
+    const { d, inst } = firstValid('Strategy');
+    const ctx = role(inst, 'Context')[0];
+    d.relations = d.relations.filter((r) => !(r.from === ctx && r.kind === 'aggregation'));
+    expect(TEMPLATES['Strategy']!.validate(d, inst).join(' ')).toMatch(/aggregate/i);
+  });
+
+  it('Strategy: a strategy with two algorithms is rejected', () => {
+    const { d, inst } = firstValid('Strategy');
+    const s = d.classes.find((c) => c.id === role(inst, 'Strategy')[0])!;
+    s.methods.push({ ...s.methods.find((m) => m.isAbstract || s.kind === 'interface')!, name: 'secondAlgorithm' });
+    expect(TEMPLATES['Strategy']!.validate(d, inst).join(' ')).toMatch(/single algorithm/i);
+  });
+
+  it('Bridge: a concrete implementor missing a method is rejected', () => {
+    const { d, inst } = firstValid('Bridge');
+    const ci = d.classes.find((c) => c.id === role(inst, 'Concrete Implementor')[0])!;
+    ci.methods.pop();
+    expect(TEMPLATES['Bridge']!.validate(d, inst).join(' ')).toMatch(/must implement all/i);
+  });
+
+  it('Adapter: an adaptee inside the Target hierarchy is rejected', () => {
+    const { d, inst } = firstValid('Adapter');
+    const target = role(inst, 'Target')[0];
+    const adaptee = role(inst, 'Adaptee')[0];
+    d.relations.push({ id: 'x', kind: 'generalization', from: adaptee, to: target });
+    expect(TEMPLATES['Adapter']!.validate(d, inst).join(' ')).toMatch(/Adaptee must not be in the Target hierarchy/);
+  });
+
+  it('Facade: a subsystem of one class is rejected', () => {
+    const { d, inst } = firstValid('Facade');
+    const subs = role(inst, 'Subsystem');
+    for (const s of subs.slice(1)) delete inst.roles[s];
+    expect(TEMPLATES['Facade']!.validate(d, inst).join(' ')).toMatch(/at least 3 subsystem classes/);
+  });
+});
