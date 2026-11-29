@@ -89,3 +89,47 @@ describe('pattern templates: negatives', () => {
     expect(TEMPLATES['Facade']!.validate(d, inst).join(' ')).toMatch(/at least 3 subsystem classes/);
   });
 });
+
+describe('creational negatives', () => {
+  it('Factory Method: products without a hierarchy are rejected', () => {
+    const { d, inst } = firstValid('Factory Method');
+    const product = role(inst, 'Product')[0];
+    d.relations = d.relations.filter((r) => r.to !== product || (r.kind !== 'generalization' && r.kind !== 'realization'));
+    expect(TEMPLATES['Factory Method']!.validate(d, inst).join(' ')).toMatch(/products must form a hierarchy/);
+  });
+
+  it('Abstract Factory: a concrete factory missing a create method is rejected', () => {
+    const { d, inst } = firstValid('Abstract Factory');
+    const cf = d.classes.find((c) => c.id === role(inst, 'Concrete Factory')[0])!;
+    cf.methods = cf.methods.slice(1);
+    expect(TEMPLATES['Abstract Factory']!.validate(d, inst).join(' ')).toMatch(/every concrete factory must create one of each product/);
+  });
+
+  it('Abstract Factory: a client that does not receive the factory as a parameter is rejected', () => {
+    const { d, inst } = firstValid('Abstract Factory');
+    const cl = d.classes.find((c) => c.id === role(inst, 'Client')[0])!;
+    for (const m of cl.methods) m.params = [];
+    expect(TEMPLATES['Abstract Factory']!.validate(d, inst).join(' ')).toMatch(/client receives the factory as a parameter/);
+  });
+
+  it('Builder: removing Director->Builder aggregation is rejected', () => {
+    const { d, inst } = firstValid('Builder');
+    const dir = role(inst, 'Director')[0];
+    d.relations = d.relations.filter((r) => !(r.from === dir && r.kind === 'aggregation'));
+    expect(TEMPLATES['Builder']!.validate(d, inst).join(' ')).toMatch(/Director/);
+  });
+
+  it('Singleton: a public constructor is rejected', () => {
+    const { d, inst } = firstValid('Singleton');
+    const s = d.classes.find((c) => c.id === role(inst, 'Singleton')[0])!;
+    s.methods.find((m) => m.name === s.name)!.visibility = '+';
+    expect(TEMPLATES['Singleton']!.validate(d, inst).join(' ')).toMatch(/private constructor/);
+  });
+
+  it('Singleton: a non-static getInstance is rejected', () => {
+    const { d, inst } = firstValid('Singleton');
+    const s = d.classes.find((c) => c.id === role(inst, 'Singleton')[0])!;
+    s.methods.find((m) => m.name === 'getInstance')!.isStatic = false;
+    expect(TEMPLATES['Singleton']!.validate(d, inst).join(' ')).toMatch(/static/);
+  });
+});

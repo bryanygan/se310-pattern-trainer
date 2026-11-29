@@ -27,7 +27,7 @@ export const ROLES: Record<PatternName, readonly string[]> = {
 };
 
 /** Roles that a valid instance may legitimately omit. */
-export const OPTIONAL_ROLES: readonly string[] = ['Client', 'Concrete Subject'];
+export const OPTIONAL_ROLES: readonly string[] = ['Client', 'Concrete Subject', 'Concrete Creator'];
 
 export interface PatternInstance {
   id: string;
