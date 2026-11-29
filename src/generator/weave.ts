@@ -5,6 +5,8 @@ import { TEMPLATES } from '../patterns/index';
 import { TRAPS } from '../traps/traps';
 import { Rng } from './rng';
 import { SIZE_SPEC, TRAP_COUNT, type GenOptions } from './options';
+import { layoutDiagram, type Layout } from '../layout/elk';
+import { checkGeometry } from '../layout/geometry';
 
 export class GenerationError extends Error {}
 
@@ -319,4 +321,20 @@ export function generateDiagram(opts: GenOptions): Diagram {
     if (validateDiagram(d).length === 0) return d;
   }
   throw new GenerationError(`Could not generate a valid diagram for seed "${opts.seed}" after ${MAX_ATTEMPTS} attempts.`);
+}
+
+/** Generate a diagram whose validators AND layout geometry both pass (same 20-attempt budget). */
+export async function generateLaidOut(opts: GenOptions): Promise<{ diagram: Diagram; layout: Layout; attempts: number }> {
+  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+    let d: Diagram;
+    try {
+      d = buildCandidate(opts, attempt);
+    } catch {
+      continue;
+    }
+    if (validateDiagram(d).length) continue;
+    const layout = await layoutDiagram(d);
+    if (checkGeometry(d, layout).length === 0) return { diagram: d, layout, attempts: attempt + 1 };
+  }
+  throw new GenerationError(`Could not generate a clean diagram for seed "${opts.seed}" after ${MAX_ATTEMPTS} attempts.`);
 }
