@@ -1,6 +1,6 @@
 import { BACKBONES, DOMAINS, type BackboneBank, type Domain } from '../domains/domains';
 import type { Diagram, PatternInstance, PatternName, Trap, TrapKind } from '../model/answer';
-import { DiagramBuilder, isConnected, parentsOf, childrenOf } from '../model/diagram';
+import { DiagramBuilder, isConnected } from '../model/diagram';
 import { TEMPLATES } from '../patterns/index';
 import { TRAPS } from '../traps/traps';
 import { Rng } from './rng';
@@ -12,9 +12,14 @@ export class GenerationError extends Error {}
 
 export const MAX_ATTEMPTS = 20;
 
-/** Roles that may become a backbone class; child roles need a class without a parent. */
-const CHILD_ROLES = new Set(['Concrete Component', 'Concrete Observer', 'Concrete Aggregate', 'Concrete Class']);
-const NO_CHILDREN_ROLES = new Set(['Abstraction', 'Subject', 'Context']);
+/** Backbone overhead scales with the diagram size so small diagrams aren't all scaffolding. */
+const OVERHEAD: Record<GenOptions['size'], { core: number; util: [number, number] }> = {
+  small: { core: 2, util: [1, 2] },
+  medium: { core: 3, util: [2, 3] },
+  large: { core: 4, util: [3, 5] },
+  exam: { core: 5, util: [3, 5] },
+};
+
 const ENTRY_ROLES = ['Client', 'Context', 'Invoker', 'Director', 'Subject', 'Facade', 'Abstraction', 'Creator', 'Abstract Factory', 'Aggregate',
   'Component', 'Abstract Class', 'Singleton', 'Target', 'Command', 'Builder', 'Strategy', 'Iterator', 'Observer', 'Implementor', 'Product'];
 
@@ -147,26 +152,25 @@ function placePattern(st: State, p: PatternName, idx: number, used: Map<PatternN
   throw new Error(`could not place ${p}`);
 }
 
-/** Merge pattern ports into backbone classes so patterns live inside the system (spec §5 step 3). */
+/**
+ * Merge pattern ports into backbone classes so patterns live inside the system (spec §5 step 3).
+ * Only semantically safe merges: a pattern's Client becomes the application class, and a Singleton
+ * becomes one of the backbone's utility/service classes.
+ */
 function mergePorts(st: State, overlap: boolean): void {
   for (const pl of st.rng.shuffle(st.placed)) {
-    if (!st.rng.chance(0.6)) continue;
-    const entries = Object.entries(pl.ports).filter((e): e is [string, string] => !!e[1] && st.b.classes.some((c) => c.id === e[1]));
+    if (!st.rng.chance(0.5)) continue;
+    const entries = Object.entries(pl.ports).filter((e): e is [string, string] =>
+      !!e[1] && (e[0] === 'Client' || e[0] === 'Singleton') && st.b.classes.some((c) => c.id === e[1]));
     if (!entries.length) continue;
     const [role, portId] = st.rng.pick(entries);
     if (rolesOf(st, portId) > 1) continue;
-    const d = diagramOf(st, '');
-    const pool = role === 'Singleton' ? [...st.utilityIds] : role === 'Client' ? [st.appId, ...st.backbone.values()] : [...st.backbone.values()].filter((id) => !st.utilityIds.has(id));
+    const pool = role === 'Singleton' ? [...st.utilityIds] : [st.appId];
     const candidates = st.rng.shuffle(pool).filter((id) => {
       if (id === portId) return false;
-      if (role !== 'Client' && id === st.appId) return false;
       const n = rolesOf(st, id);
       if (n > (overlap ? 1 : 0)) return false;
-      if (n > 0 && st.placed.some((x) => x !== pl && x.inst.roles[id] && x.inst.pattern === pl.inst.pattern)) return false;
-      if (st.placed.some((x) => x === pl && x.inst.roles[id])) return false;
-      if (CHILD_ROLES.has(role) && parentsOf(d, id).length > 0) return false;
-      if (NO_CHILDREN_ROLES.has(role) && childrenOf(d, id).length > 0) return false;
-      return true;
+      return !st.placed.some((x) => x.inst.roles[id] && (x === pl || x.inst.pattern === pl.inst.pattern));
     });
     for (const target of candidates.slice(0, 3)) {
       const snap = st.b.snapshot();
@@ -255,7 +259,7 @@ export function buildCandidate(opts: GenOptions, attempt: number): Diagram {
   st.backbone.set(bank.app.name, st.appId);
 
   // core backbone
-  for (const e of rng.shuffle(bank.entities).slice(0, 4)) addEntity(st, e.name);
+  for (const e of rng.shuffle(bank.entities).slice(0, OVERHEAD[opts.size].core)) addEntity(st, e.name);
 
   // patterns
   const nPat = rng.int(spec.patterns[0], spec.patterns[1]);
@@ -266,7 +270,8 @@ export function buildCandidate(opts: GenOptions, attempt: number): Diagram {
 
   // fill backbone up to the target size
   const target = rng.int(spec.classes[0], spec.classes[1]);
-  for (const u of rng.shuffle(bank.utilities).slice(0, rng.int(3, Math.min(5, bank.utilities.length)))) addUtility(st, u.name);
+  const [umin, umax] = OVERHEAD[opts.size].util;
+  for (const u of rng.shuffle(bank.utilities).slice(0, rng.int(umin, Math.min(umax, bank.utilities.length)))) addUtility(st, u.name);
   // traps are counted into the size target
   const trapCount = rng.int(TRAP_COUNT[opts.traps][0], TRAP_COUNT[opts.traps][1]);
   placeTraps(st, trapCount);

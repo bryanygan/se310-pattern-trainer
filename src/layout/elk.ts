@@ -23,7 +23,7 @@ const ROOT_OPTIONS: Record<string, string> = {
   'elk.algorithm': 'layered',
   'elk.direction': 'DOWN',
   'elk.edgeRouting': 'ORTHOGONAL',
-  'elk.layered.mergeEdges': 'true',
+  'elk.layered.mergeEdges': 'false',
   'elk.spacing.nodeNode': '40',
   'elk.layered.spacing.nodeNodeBetweenLayers': '60',
   'elk.spacing.edgeNode': '22',
