@@ -68,4 +68,44 @@ describe('Viewport input', () => {
     vp.panBy(0, -80);
     expect(vp.view.ty).toBeCloseTo(before.ty - 80);
   });
+
+  it('two-finger pinch zooms around the fingers and does not count as a tap', () => {
+    const ptr = (type: string, id: number, x: number, y: number) => {
+      const e = new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, clientX: x, clientY: y });
+      Object.defineProperty(e, 'pointerId', { value: id });
+      Object.defineProperty(e, 'pointerType', { value: 'touch' });
+      vp.el.dispatchEvent(e);
+    };
+    let taps = 0;
+    vp.onClassClick = () => { taps++; };
+    const before = vp.view;
+    ptr('pointerdown', 1, 450, 400);
+    ptr('pointerdown', 2, 550, 400);
+    ptr('pointermove', 1, 400, 400);
+    ptr('pointermove', 2, 600, 400); // fingers now twice as far apart
+    expect(vp.view.scale).toBeCloseTo(before.scale * 2);
+    // the content point under the midpoint stays under it
+    const cx = (500 - before.tx) / before.scale;
+    expect(vp.view.tx + cx * vp.view.scale).toBeCloseTo(500);
+    ptr('pointerup', 2, 600, 400);
+    ptr('pointerup', 1, 400, 400);
+    expect(taps).toBe(0);
+  });
+
+  it('a touch tap with a little finger wobble still selects', () => {
+    let taps = 0;
+    vp.onClassClick = () => { taps++; };
+    const ptr = (type: string, x: number) => {
+      const e = new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, clientX: x, clientY: 100 });
+      Object.defineProperty(e, 'pointerId', { value: 7 });
+      Object.defineProperty(e, 'pointerType', { value: 'touch' });
+      vp.el.dispatchEvent(e);
+    };
+    const before = vp.view;
+    ptr('pointerdown', 100);
+    ptr('pointermove', 106);
+    ptr('pointerup', 106);
+    expect(taps).toBe(1);
+    expect(vp.view.tx).toBeCloseTo(before.tx);
+  });
 });
