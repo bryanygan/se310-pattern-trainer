@@ -256,3 +256,12 @@ svg.canon { width: 100%; height: auto; max-height: 420px; display: block; }
   .sheet nav { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+/* patterns-only quiz */
+.pattern-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 6px; }
+.pattern-grid button { text-align: left; padding: 6px 8px; font-size: 13px; }
+.spot-log li.ok b { color: var(--good); }
+.spot-log li.bad b { color: var(--bad); }
+.spot-log li { display: block; }
+.spot-row { display: flex; align-items: center; gap: 10px; padding: 4px 6px; background: var(--subtle); border-radius: 6px; }
+.spot-row small { color: var(--muted); margin-left: auto; font-size: 12px; }

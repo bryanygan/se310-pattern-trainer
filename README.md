@@ -12,6 +12,9 @@ cheat sheet. The build is one self-contained `dist/index.html` that also works o
 - **Check progress:** marks each tag ✓/✗ and says whether each group you tagged is a real pattern, without
   revealing what you missed. Nothing is locked or saved, so you can keep going.
 - **Check answers:** final score, then the full answer key in Study mode.
+- **Roles / Patterns only:** the Patterns only tab is a simpler quiz on the same diagram. Click any one class
+  and name its pattern. A right guess outlines the whole pattern with a single label, and a wrong guess costs
+  a point. No roles are asked for.
 
 ## Develop
 

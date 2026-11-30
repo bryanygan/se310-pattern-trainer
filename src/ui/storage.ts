@@ -71,3 +71,23 @@ export function saveOptions(o: GenOptions): void {
     /* ignore */
   }
 }
+
+export type Variant = 'roles' | 'patterns';
+const VARIANT_KEY = 'se310-trainer-variant';
+
+/** Which quiz the student last used: full role tagging, or patterns only. */
+export function loadVariant(): Variant {
+  try {
+    return store()?.getItem(VARIANT_KEY) === 'patterns' ? 'patterns' : 'roles';
+  } catch {
+    return 'roles';
+  }
+}
+
+export function saveVariant(v: Variant): void {
+  try {
+    store()?.setItem(VARIANT_KEY, v);
+  } catch {
+    /* ignore */
+  }
+}

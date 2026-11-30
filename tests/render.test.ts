@@ -133,4 +133,15 @@ describe('renderDiagram', () => {
     const tri = pathFor(dark, ids.g).parentElement!.querySelector('[data-head]')!;
     expect(tri.getAttribute('fill')).toBe(PALETTES.dark.box);
   });
+
+  it('patterns-only labels: one chip per shown instance, naming just the pattern', async () => {
+    const { d, l } = await sample();
+    const study = { instanceColors: { i1: '#123456' }, showRoleNotes: false, showTraps: false, showPatternLabels: true };
+    const svg = renderDiagram(d, l, { study });
+    const labels = [...svg.querySelectorAll('.pattern-label')];
+    expect(labels.map((g) => g.textContent)).toEqual(['Composite']);
+    expect(svg.querySelectorAll('.role-note').length).toBe(0);
+    const none = renderDiagram(d, l, { study: { ...study, instances: [] } });
+    expect(none.querySelectorAll('.pattern-label, .instance-outline').length).toBe(0);
+  });
 });

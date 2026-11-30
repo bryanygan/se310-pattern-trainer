@@ -13,6 +13,10 @@ export interface Overlay {
     showRoleNotes: boolean;
     showTraps: boolean;
     focusInstance?: string;
+    /** one label per instance naming just its pattern (the patterns-only quiz) */
+    showPatternLabels?: boolean;
+    /** only outline/label these instances (default: all) */
+    instances?: string[];
   };
   /** class id currently selected in the tag panel */
   selected?: string;
@@ -212,6 +216,7 @@ export function renderDiagram(d: Diagram, l: Layout, overlay: Overlay = {}, doc:
   const study = overlay.study;
   const focusRoles = study?.focusInstance ? d.answerKey.instances.find((i) => i.id === study.focusInstance)?.roles : undefined;
   const dim = (id: string) => (focusRoles && !focusRoles[id] ? 0.22 : 1);
+  const shown = d.answerKey.instances.filter((i) => (!study?.instances || study.instances.includes(i.id)) && (!focusRoles || i.roles === focusRoles));
 
   // packages (beneath everything)
   for (const p of d.packages) {
@@ -229,9 +234,8 @@ export function renderDiagram(d: Diagram, l: Layout, overlay: Overlay = {}, doc:
   if (study) {
     const layer = el(doc, 'g', { class: 'study-outlines' });
     const depth = new Map<string, number>();
-    for (const inst of d.answerKey.instances) {
+    for (const inst of shown) {
       const color = study.instanceColors[inst.id] ?? '#888';
-      if (focusRoles && inst.roles !== focusRoles) continue;
       for (const id of Object.keys(inst.roles)) {
         const b = l.boxes[id];
         if (!b) continue;
@@ -309,8 +313,7 @@ export function renderDiagram(d: Diagram, l: Layout, overlay: Overlay = {}, doc:
   if (study?.showRoleNotes) {
     const layer = el(doc, 'g', { class: 'role-notes' });
     const stack = new Map<string, number>();
-    for (const inst of d.answerKey.instances) {
-      if (focusRoles && inst.roles !== focusRoles) continue;
+    for (const inst of shown) {
       const color = study.instanceColors[inst.id] ?? '#888';
       for (const [id, role] of Object.entries(inst.roles)) {
         const b = l.boxes[id];
@@ -333,6 +336,28 @@ export function renderDiagram(d: Diagram, l: Layout, overlay: Overlay = {}, doc:
     svg.appendChild(layer);
   }
 
+  // pattern labels: one chip per instance, above its topmost class
+  if (study?.showPatternLabels) {
+    const layer = el(doc, 'g', { class: 'pattern-labels' });
+    const stack = new Map<string, number>();
+    for (const inst of shown) {
+      const anchor = Object.keys(inst.roles).filter((id) => l.boxes[id])
+        .sort((a, b) => l.boxes[a].y - l.boxes[b].y || l.boxes[a].x - l.boxes[b].x)[0];
+      if (!anchor) continue;
+      const b = l.boxes[anchor];
+      const k = stack.get(anchor) ?? 0;
+      stack.set(anchor, k + 1);
+      const color = study.instanceColors[inst.id] ?? '#888';
+      const w = textWidth(inst.pattern, 'name') + 16;
+      const x = b.x - 6, y = b.y - 40 - k * 22;
+      const g = el(doc, 'g', { class: 'pattern-label', 'data-instance': inst.id });
+      g.appendChild(el(doc, 'rect', { x, y, width: w, height: 19, rx: 4, fill: color }));
+      g.appendChild(text(doc, x + 8, y + 14, inst.pattern, 'name', { fill: P === PALETTES.dark ? P.canvas : '#fff' }));
+      layer.appendChild(g);
+    }
+    svg.appendChild(layer);
+  }
+
   // user tags (quiz answers) as badges along the top edge of the class
   if (overlay.userTags) {
     const layer = el(doc, 'g', { class: 'user-tags' });
@@ -340,7 +365,7 @@ export function renderDiagram(d: Diagram, l: Layout, overlay: Overlay = {}, doc:
       const b = l.boxes[id];
       if (!b) continue;
       tags.forEach((t, k) => {
-        const base = t.pattern === 'Not a pattern' ? 'Not a pattern' : `${t.pattern} #${t.instance}: ${t.role}`;
+        const base = t.pattern === 'Not a pattern' || !t.role ? t.pattern : `${t.pattern} #${t.instance}: ${t.role}`;
         const label = t.status === 'right' ? `✓ ${base}` : t.status === 'wrong' ? `✗ ${base}` : base;
         const w = textWidth(label, 'label') + 12;
         const x = b.x, y = b.y - 18 - k * 18;

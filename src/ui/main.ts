@@ -11,7 +11,9 @@ import { openCheatSheet } from './cheatsheet';
 import { h } from './dom';
 import { resultsPanel } from './results';
 import { openSetup } from './setup';
-import { loadSavedOptions, saveAttempt, saveOptions } from './storage';
+import { loadSavedOptions, loadVariant, saveAttempt, saveOptions, saveVariant, type Variant } from './storage';
+import { judgeSpot, spotScore, type SpotGuess, type SpotScore } from '../quiz/spot';
+import { spotPicker, spotResults, spotSummary } from './spotPanel';
 import { instanceColors, studyPanel } from './study';
 import { tagPanel, tagSummary } from './tagPanel';
 import { Viewport } from './viewport';
@@ -19,6 +21,11 @@ import { loadThemeChoice, resolveTheme, saveThemeChoice, toggledChoice, type The
 
 interface State {
   opts: GenOptions;
+  /** roles = tag every class with pattern + role; patterns = just name the patterns */
+  variant: Variant;
+  /** patterns-only quiz: guesses so far, and the final score once checked */
+  guesses: SpotGuess[];
+  spot?: SpotScore;
   diagram?: Diagram;
   layout?: Layout;
   tags: UserTag[];
@@ -51,6 +58,7 @@ const q = location.search.slice(1);
 const saved = loadSavedOptions();
 const state: State = {
   opts: q ? parseOptions(q) : sanitizeOptions({ ...saved, seed: randomSeed() }),
+  variant: loadVariant(), guesses: [],
   tags: [], mode: 'quiz', revealed: false, busy: false,
 };
 
@@ -58,16 +66,20 @@ const state: State = {
 
 const themeBtn = h('button', { type: 'button', 'aria-label': 'Toggle dark mode' }, '');
 const seedChip = h('button.chip', { type: 'button', title: 'Copy a link to this exact diagram' });
+const variantRoles = h('button', { type: 'button', title: 'Tag every class with its pattern and role' }, 'Roles');
+const variantPatterns = h('button', { type: 'button', title: 'Just find the patterns: click a class, name its pattern' }, 'Patterns only');
+const subtitle = h('small', {}, '');
 const modeQuiz = h('button', { type: 'button', 'data-mode': 'quiz' }, 'Quiz');
 const modeStudy = h('button', { type: 'button', 'data-mode': 'study' }, 'Study');
 const progressBtn = h('button', { type: 'button', title: 'See how your tags so far are doing, without ending the quiz' }, 'Check progress');
 const checkBtn = h('button.primary', { type: 'button' }, 'Check answers');
 const zoomLabel = h('span.zoom', {}, '100%');
 const toolbar = h('header.toolbar', {},
-  h('div.brand', {}, h('span.logo', { 'aria-hidden': 'true' }, '◇'), h('div', {}, h('b', {}, 'SE310 Pattern Trainer'), h('small', {}, 'find every pattern · name every role'))),
+  h('div.brand', {}, h('span.logo', { 'aria-hidden': 'true' }, '◇'), h('div', {}, h('b', {}, 'SE310 Pattern Trainer'), subtitle)),
   h('div.tools', {},
     h('button', { type: 'button', onclick: () => newDiagram() }, 'New diagram'),
     h('button', { type: 'button', onclick: () => setup() }, 'Setup…'),
+    h('div.seg.variant', { role: 'tablist', 'aria-label': 'Quiz type' }, variantRoles, variantPatterns),
     h('div.seg.mode', {}, modeQuiz, modeStudy),
     progressBtn,
     checkBtn,
@@ -90,6 +102,8 @@ main.insertBefore(viewport.el, side);
 const hint = h('div.hint', { 'aria-hidden': 'true' }, 'Scroll or drag to pan · Pinch or Ctrl+scroll to zoom · F to fit');
 viewport.el.appendChild(hint);
 
+variantRoles.addEventListener('click', () => setVariant('roles'));
+variantPatterns.addEventListener('click', () => setVariant('patterns'));
 modeQuiz.addEventListener('click', () => setMode('quiz'));
 modeStudy.addEventListener('click', () => setMode('study'));
 checkBtn.addEventListener('click', () => check());
@@ -145,7 +159,7 @@ async function generate() {
   await new Promise((r) => setTimeout(r, 30));
   try {
     const { diagram, layout } = await generateLaidOut(state.opts);
-    Object.assign(state, { diagram, layout, tags: [], mode: 'quiz', selected: undefined, result: undefined, progress: undefined, revealed: false, focus: undefined });
+    Object.assign(state, { diagram, layout, tags: [], guesses: [], spot: undefined, mode: 'quiz', selected: undefined, result: undefined, progress: undefined, revealed: false, focus: undefined });
     if (!inArtifact) {
       try { history.replaceState(null, '', `?${serializeOptions(state.opts)}`); } catch { /* sandboxed */ }
     }
@@ -172,6 +186,26 @@ async function setup() {
   }
 }
 
+/** Switch quiz type. Same diagram, fresh attempt (an answer key already seen stays "revealed"). */
+function setVariant(v: Variant) {
+  if (v === state.variant) return;
+  state.variant = v;
+  saveVariant(v);
+  Object.assign(state, { tags: [], guesses: [], spot: undefined, result: undefined, progress: undefined, selected: undefined, focus: undefined, mode: 'quiz' });
+  draw(true);
+}
+
+const done = () => !!(state.result || state.spot);
+
+function guess(classId: string, pattern: PatternName) {
+  const d = state.diagram;
+  if (!d || done()) return;
+  const g = judgeSpot(d.answerKey, state.guesses, classId, pattern);
+  state.guesses = [...state.guesses, g];
+  draw(true);
+  flash(g.instanceId ? `✓ Found a ${pattern}` : g.repeat ? `That ${pattern} is already found` : `✗ Not a ${pattern}`);
+}
+
 function setMode(m: 'quiz' | 'study') {
   if (!state.diagram) return;
   if (m === 'study' && !state.result) state.revealed = true;
@@ -182,7 +216,24 @@ function setMode(m: 'quiz' | 'study') {
 
 function check() {
   const d = state.diagram;
-  if (!d || state.result) return;
+  if (!d || done()) return;
+  if (state.variant === 'patterns') {
+    const s = spotScore(d.answerKey, state.guesses);
+    state.spot = s;
+    if (!state.revealed) {
+      const perPattern: Partial<Record<PatternName, { found: number; total: number }>> = {};
+      for (const inst of d.answerKey.instances) {
+        const e = (perPattern[inst.pattern] ??= { found: 0, total: 0 });
+        e.total++;
+        if (s.foundIds.includes(inst.id)) e.found++;
+      }
+      saveAttempt({ seed: state.opts.seed, options: state.opts, percent: s.percent, perPattern, at: new Date().toISOString() });
+    }
+    state.mode = 'study';
+    state.selected = undefined;
+    draw(true);
+    return;
+  }
   const r = grade(d.answerKey, state.tags, CLUES);
   state.result = r;
   if (!state.revealed) {
@@ -246,12 +297,25 @@ function focusInstance(id: string | undefined) {
   const x0 = Math.min(...boxes.map((b) => b.x)), y0 = Math.min(...boxes.map((b) => b.y));
   const x1 = Math.max(...boxes.map((b) => b.x + b.w)), y1 = Math.max(...boxes.map((b) => b.y + b.h));
   const margin = 60; // the SVG viewBox starts 60px above the layout (room for role notes)
-  viewport.showRect(x0, y0 + margin - 30, x1 - x0, y1 - y0 + 30);
+  viewport.showRect(x0, y0 + margin - 45, x1 - x0, y1 - y0 + 45);
   syncZoom();
 }
 
 function overlay(): Overlay {
   const d = state.diagram!;
+  const colors = instanceColors(d, currentTheme());
+  if (state.variant === 'patterns') {
+    if (state.mode === 'study') {
+      return { theme: currentTheme(), study: { instanceColors: colors, showRoleNotes: false, showPatternLabels: true, showTraps: true, focusInstance: state.focus } };
+    }
+    const userTags: Overlay['userTags'] = {};
+    for (const g of state.guesses) {
+      if (g.instanceId || g.repeat) continue;
+      (userTags[g.classId] ??= []).push({ pattern: g.pattern, instance: 0, role: '', status: 'wrong' });
+    }
+    const found = state.guesses.map((g) => g.instanceId).filter((x): x is string => !!x);
+    return { theme: currentTheme(), study: { instanceColors: colors, showRoleNotes: false, showPatternLabels: true, showTraps: false, instances: found }, userTags, selected: state.selected };
+  }
   if (state.mode === 'study') {
     return { theme: currentTheme(), study: { instanceColors: instanceColors(d, currentTheme()), showRoleNotes: true, showTraps: true, focusInstance: state.focus } };
   }
@@ -263,9 +327,17 @@ function overlay(): Overlay {
 function draw(keepView: boolean) {
   modeQuiz.classList.toggle('on', state.mode === 'quiz');
   modeStudy.classList.toggle('on', state.mode === 'study');
-  checkBtn.toggleAttribute('disabled', !state.diagram || !!state.result);
-  progressBtn.toggleAttribute('disabled', !state.diagram || !!state.result || state.mode === 'study');
-  checkBtn.textContent = state.result ? `Score: ${state.result.percent}%` : 'Check answers';
+  const patterns = state.variant === 'patterns';
+  variantRoles.classList.toggle('on', !patterns);
+  variantPatterns.classList.toggle('on', patterns);
+  variantRoles.setAttribute('aria-selected', String(!patterns));
+  variantPatterns.setAttribute('aria-selected', String(patterns));
+  subtitle.textContent = patterns ? 'find every pattern' : 'find every pattern · name every role';
+  checkBtn.toggleAttribute('disabled', !state.diagram || done());
+  progressBtn.hidden = patterns; // patterns-only gives instant feedback on every guess
+  progressBtn.toggleAttribute('disabled', !state.diagram || done() || state.mode === 'study');
+  const score = state.result?.percent ?? state.spot?.percent;
+  checkBtn.textContent = score !== undefined ? `Score: ${score}%` : 'Check answers';
   const o = state.opts;
   seedChip.textContent = `seed ${o.seed}`;
   if (state.diagram && state.layout) {
@@ -285,7 +357,22 @@ function drawSide() {
     parts.push(h('div.panel.meta', {},
       h('div', {}, h('small', {}, 'Domain'), h('b', {}, DOMAIN_LABELS[d.domain])),
       h('div', {}, h('small', {}, 'Classes'), h('b', {}, String(d.classes.length))),
-      h('div', {}, h('small', {}, 'Patterns'), h('b', {}, state.mode === 'study' || state.result ? String(d.answerKey.instances.length) : '?'))));
+      h('div', {}, h('small', {}, 'Patterns'), h('b', {}, state.mode === 'study' || done() ? String(d.answerKey.instances.length) : '?'))));
+    if (state.variant === 'patterns') {
+      if (state.spot) parts.push(spotResults(d, state.spot, state.guesses, colors, (id) => focusInstance(id)));
+      if (state.mode === 'study') {
+        if (state.revealed && !state.spot) parts.push(h('p.note-revealed', {}, 'Answer key revealed — this attempt won’t count toward your stats.'));
+        parts.push(studyPanel(d, colors, state.focus, (id) => (id ? focusInstance(id) : (state.focus = undefined, draw(true))), { showRoles: false }));
+      } else {
+        if (state.selected) {
+          const id = state.selected;
+          parts.push(spotPicker({ diagram: d, classId: id, guesses: state.guesses, locked: done(), onGuess: (p) => guess(id, p), onClose: () => { state.selected = undefined; draw(true); } }));
+        }
+        parts.push(spotSummary(d, state.guesses, colors));
+      }
+      side.replaceChildren(...parts.filter((x): x is HTMLElement => !!x));
+      return;
+    }
     if (state.result) parts.push(resultsPanel(d, state.result, colors, (id) => focusInstance(id)));
     if (state.progress && !state.result && state.mode === 'quiz') parts.push(progressPanel(state.progress));
     if (state.mode === 'study') {
