@@ -277,9 +277,9 @@ export function renderDiagram(d: Diagram, l: Layout, overlay: Overlay = {}, doc:
       if (pts) edgeLayer.appendChild(el(doc, 'path', { d: pathD(pts), fill: 'none', stroke: P.ink, class: 'lollipop-edge', opacity: dim(c) }));
     }
   }
-  svg.appendChild(edgeLayer);
 
-  // nodes
+  // nodes (edges are appended after them: each class's drop shadow sticks out 4px right/down and
+  // would otherwise hide arrowhead tips that touch a bottom or right border)
   for (const lp of d.lollipops) {
     const b = l.boxes[lp.id];
     if (!b) continue;
@@ -303,6 +303,7 @@ export function renderDiagram(d: Diagram, l: Layout, overlay: Overlay = {}, doc:
     if (overlay.selected === c.id) g.querySelector('.cls-box')?.setAttribute('stroke-width', '3');
     svg.appendChild(g);
   }
+  svg.appendChild(edgeLayer);
 
   // role notes (instructor style: a note naming the role, attached above the class)
   if (study?.showRoleNotes) {
