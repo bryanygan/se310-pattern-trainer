@@ -74,33 +74,74 @@ const modeStudy = h('button', { type: 'button', 'data-mode': 'study' }, 'Study')
 const progressBtn = h('button', { type: 'button', title: 'See how your tags so far are doing, without ending the quiz' }, 'Check progress');
 const checkBtn = h('button.primary', { type: 'button' }, 'Check answers');
 const zoomLabel = h('span.zoom', {}, '100%');
+const zoomOut = () => { viewport.zoomBy(1 / 1.25); syncZoom(); };
+const zoomIn = () => { viewport.zoomBy(1.25); syncZoom(); };
+const fitView = () => { viewport.fit(); syncZoom(); };
+/** Phones: the less-used actions live in a drop-down menu. On wider screens they sit inline in the toolbar. */
+const menuBtn = h('button.menu-btn', { type: 'button', 'aria-haspopup': 'true', 'aria-expanded': 'false', 'aria-label': 'More actions' }, '☰ Menu');
+const more = h('div.more', {},
+  h('button.lead', { type: 'button', onclick: () => newDiagram() }, 'New diagram'),
+  h('button.lead', { type: 'button', onclick: () => setup() }, 'Setup…'),
+  inArtifact ? null : h('button', { type: 'button', onclick: () => downloadSvg() }, 'Save SVG'),
+  h('button', { type: 'button', onclick: () => openCheatSheet(currentTheme()) }, 'Cheat sheet'),
+  themeBtn,
+  seedChip);
 const toolbar = h('header.toolbar', {},
   h('div.brand', {}, h('span.logo', { 'aria-hidden': 'true' }, '◇'), h('div', {}, h('b', {}, 'SE310 Pattern Trainer'), subtitle)),
+  menuBtn,
   h('div.tools', {},
-    h('button', { type: 'button', onclick: () => newDiagram() }, 'New diagram'),
-    h('button', { type: 'button', onclick: () => setup() }, 'Setup…'),
     h('div.seg.variant', { role: 'tablist', 'aria-label': 'Quiz type' }, variantRoles, variantPatterns),
     h('div.seg.mode', {}, modeQuiz, modeStudy),
     progressBtn,
     checkBtn,
-    h('span.sep', {}),
-    h('button.icon', { type: 'button', title: 'Zoom out', 'aria-label': 'Zoom out', onclick: () => { viewport.zoomBy(1 / 1.25); syncZoom(); } }, '−'),
-    zoomLabel,
-    h('button.icon', { type: 'button', title: 'Zoom in', 'aria-label': 'Zoom in', onclick: () => { viewport.zoomBy(1.25); syncZoom(); } }, '+'),
-    h('button', { type: 'button', title: 'Fit diagram (F)', onclick: () => { viewport.fit(); syncZoom(); } }, 'Fit'),
-    inArtifact ? null : h('button', { type: 'button', onclick: () => downloadSvg() }, 'Save SVG'),
-    h('button', { type: 'button', onclick: () => openCheatSheet(currentTheme()) }, 'Cheat sheet'),
-    themeBtn,
-    seedChip));
+    h('span.sep.desk-zoom', {}),
+    h('button.icon.desk-zoom', { type: 'button', title: 'Zoom out', 'aria-label': 'Zoom out', onclick: zoomOut }, '−'),
+    h('span.desk-zoom', {}, zoomLabel),
+    h('button.icon.desk-zoom', { type: 'button', title: 'Zoom in', 'aria-label': 'Zoom in', onclick: zoomIn }, '+'),
+    h('button.desk-zoom', { type: 'button', title: 'Fit diagram (F)', onclick: fitView }, 'Fit'),
+    more));
 const main = h('main.workspace', {});
-const side = h('aside.side', {});
+/** Phones: the panel under the diagram can be folded away to give the diagram the whole screen. */
+const sideToggle = h('button.side-toggle', { type: 'button', 'aria-expanded': 'true' }, '');
+const side = h('div.side-body', {});
+const sideWrap = h('aside.side', {}, sideToggle, side);
 const status = h('div.status', { role: 'status' });
 app.append(toolbar, main, status);
-main.append(side);
+main.append(sideWrap);
 const viewport = new Viewport(main);
-main.insertBefore(viewport.el, side);
-const hint = h('div.hint', { 'aria-hidden': 'true' }, 'Scroll or drag to pan · Pinch or Ctrl+scroll to zoom · F to fit');
+main.insertBefore(viewport.el, sideWrap);
+const hint = h('div.hint', { 'aria-hidden': 'true' },
+  h('span.hint-desk', {}, 'Scroll or drag to pan · Pinch or Ctrl+scroll to zoom · F to fit'),
+  h('span.hint-touch', {}, 'Drag to pan · Pinch to zoom · Tap a class to tag it'));
 viewport.el.appendChild(hint);
+// stop the viewport from capturing the pointer (it would swallow the button's click as a pan/tap)
+viewport.el.appendChild(h('div.zoom-float', { onpointerdown: (e: Event) => e.stopPropagation() },
+  h('button.icon', { type: 'button', title: 'Zoom out', 'aria-label': 'Zoom out', onclick: zoomOut }, '−'),
+  h('button.icon', { type: 'button', title: 'Zoom in', 'aria-label': 'Zoom in', onclick: zoomIn }, '+'),
+  h('button', { type: 'button', title: 'Fit diagram', onclick: fitView }, 'Fit')));
+
+function setMenu(open: boolean) {
+  toolbar.classList.toggle('menu-open', open);
+  menuBtn.setAttribute('aria-expanded', String(open));
+}
+menuBtn.addEventListener('click', (e) => { e.stopPropagation(); setMenu(!toolbar.classList.contains('menu-open')); });
+// picking a menu item, or tapping anywhere else, closes the menu
+more.addEventListener('click', () => setMenu(false));
+document.addEventListener('pointerdown', (e) => {
+  if (toolbar.classList.contains('menu-open') && !(e.target as Element).closest?.('.more, .menu-btn')) setMenu(false);
+});
+
+// short phone screens start with the panel folded so the diagram gets the room; tapping a class reopens it
+let sideOpen = !window.matchMedia?.('(max-width: 900px) and (max-height: 700px)').matches;
+function setSide(open: boolean) {
+  sideOpen = open;
+  sideWrap.classList.toggle('collapsed', !open);
+  sideToggle.setAttribute('aria-expanded', String(open));
+  sideToggle.textContent = open ? '▾ Hide panel' : '▴ Show panel';
+  requestAnimationFrame(() => syncZoom());
+}
+sideToggle.addEventListener('click', () => setSide(!sideOpen));
+setSide(sideOpen);
 
 variantRoles.addEventListener('click', () => setVariant('roles'));
 variantPatterns.addEventListener('click', () => setVariant('patterns'));
@@ -129,12 +170,16 @@ seedChip.addEventListener('click', async () => {
 });
 viewport.onClassClick = (id) => {
   state.selected = id ?? undefined;
+  // on a phone the tagging form is in the panel under the diagram: make sure it is open and scrolled into view
+  if (id) setSide(true);
   draw(true);
+  if (id) side.scrollTop = 0;
 };
 viewport.onViewChange = () => syncZoom();
 document.addEventListener('keydown', (e) => {
   if ((e.target as HTMLElement).closest('input,select,textarea,.modal,.sheet')) return;
-  if (e.key === 'f' || e.key === 'F') { viewport.fit(); syncZoom(); }
+  if (e.key === 'f' || e.key === 'F') fitView();
+  if (e.key === 'Escape' && toolbar.classList.contains('menu-open')) { setMenu(false); return; }
   if (e.key === 'Escape' && state.selected) { state.selected = undefined; draw(true); }
 });
 
@@ -211,6 +256,7 @@ function setMode(m: 'quiz' | 'study') {
   if (m === 'study' && !state.result) state.revealed = true;
   state.mode = m;
   state.focus = undefined;
+  if (m === 'study') setSide(true);
   draw(true);
 }
 
@@ -231,6 +277,7 @@ function check() {
     }
     state.mode = 'study';
     state.selected = undefined;
+    setSide(true);
     draw(true);
     return;
   }
@@ -247,6 +294,7 @@ function check() {
   }
   state.mode = 'study';
   state.selected = undefined;
+  setSide(true);
   draw(true);
 }
 
@@ -256,6 +304,7 @@ function quickCheck() {
   if (!d || state.result) return;
   state.progress = checkProgress(d.answerKey, state.tags);
   state.mode = 'quiz';
+  setSide(true);
   draw(true);
   flash(`${state.progress.patternsFound} of ${state.progress.patternsTotal} patterns found · ${state.progress.rolesRight}/${state.progress.rolesTagged} tagged roles right`);
 }

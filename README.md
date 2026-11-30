@@ -9,6 +9,10 @@ cheat sheet. The build is one self-contained `dist/index.html` that also works o
 - **Pan:** two-finger scroll on a trackpad, the mouse wheel (Shift+wheel for sideways), dragging, or the arrow keys.
 - **Zoom:** pinch on a trackpad, Ctrl/⌘+scroll, the − / + buttons or keys. **F** fits the whole diagram.
 - **Tag:** click a class, then pick pattern, instance (#1, #2…) and role.
+- **Phones and tablets:** drag with one finger to pan, pinch to zoom, tap a class to tag it. The floating
+  − / + / Fit buttons sit in the corner of the diagram, the less-used actions (New diagram, Setup, Cheat sheet,
+  Save SVG, theme, seed) are under **☰ Menu**, and **Hide panel** folds the answer panel away to give the
+  diagram the full screen.
 - **Check progress:** marks each tag ✓/✗ and says whether each group you tagged is a real pattern, without
   revealing what you missed. Nothing is locked or saved, so you can keep going.
 - **Check answers:** final score, then the full answer key in Study mode.
