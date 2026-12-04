@@ -4,6 +4,11 @@ Generates large StarUML-style UML class diagrams with hidden design patterns (an
 practising the SE310 final: tag every pattern and role, check your score, then study the answer key and
 cheat sheet. The build is one self-contained `dist/index.html` that also works offline by double-click.
 
+A second page, the **study guide** (`guide.html`, linked as **Study guide** in the toolbar / ☰ Menu), walks
+through all 13 exam patterns on one hand-drawn smart-home diagram: pick a pattern to outline its classes and
+see the written answer, plus a scan checklist, cheat sheet, per-pattern cards and an exam-day tracker. It builds
+to its own self-contained `dist/guide.html` (see `vite.guide.config.ts`).
+
 ## Controls
 
 - **Pan:** two-finger scroll on a trackpad, the mouse wheel (Shift+wheel for sideways), dragging, or the arrow keys.

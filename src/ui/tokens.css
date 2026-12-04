@@ -1,0 +1,74 @@
+/* Theme tokens shared by every page (the trainer and the study guide). */
+:root {
+  color-scheme: light;
+  --radius: 8px;
+  --ui: system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  --display: Georgia, 'Iowan Old Style', 'Times New Roman', serif;
+  --ink: #1b1f24;
+  --muted: #5f6b7a;
+  --line: #d8dde3;
+  --line-strong: #aab4c0;
+  --paper: #f5f3ee;
+  --panel: #ffffff;
+  --field: #ffffff;
+  --hover: #fafbfc;
+  --subtle: #f6f8fa;
+  --clue-ink: #3d4752;
+  --accent: #1f4fd1;
+  --accent-hover: #1a43b3;
+  --accent-ink: #ffffff;
+  --good: #1a7f37;
+  --bad: #c62828;
+  --warn: #9a6700;
+  --error-bg: #fff6f6;
+  --error-line: #f1b5b5;
+  --canvas: #eceae4;
+  --canvas-dot: #d3d0c8;
+  --veil: rgba(245, 243, 238, .6);
+  --hint-bg: rgba(255, 255, 255, .85);
+  --scrim: rgba(20, 24, 31, .45);
+  --shadow-1: rgba(0, 0, 0, .12);
+  --shadow-2: rgba(0, 0, 0, .06);
+  --dialog-shadow: rgba(0, 0, 0, .25);
+  --seg-on-bg: #1b1f24;
+  --seg-on-ink: #ffffff;
+  --toast-bg: #1b1f24;
+  --toast-ink: #ffffff;
+  --trap: #e00;
+}
+
+/* Dark theme: low-glare charcoal, soft grey text, brighter accent so it reads on dark surfaces */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ink: #e3e8ee;
+  --muted: #9aa5b1;
+  --line: #333a43;
+  --line-strong: #4b5560;
+  --paper: #121418;
+  --panel: #1b1f25;
+  --field: #22272e;
+  --hover: #262c34;
+  --subtle: #232830;
+  --clue-ink: #c9d1d9;
+  --accent: #6b9dff;
+  --accent-hover: #87afff;
+  --accent-ink: #0b1220;
+  --good: #3fb950;
+  --bad: #ff7b72;
+  --warn: #d29922;
+  --error-bg: #2d1a1a;
+  --error-line: #6e2b2b;
+  --canvas: #0e1013;
+  --canvas-dot: #23272e;
+  --veil: rgba(14, 16, 19, .6);
+  --hint-bg: rgba(27, 31, 37, .9);
+  --scrim: rgba(0, 0, 0, .6);
+  --shadow-1: rgba(0, 0, 0, .5);
+  --shadow-2: rgba(0, 0, 0, .35);
+  --dialog-shadow: rgba(0, 0, 0, .6);
+  --seg-on-bg: #e3e8ee;
+  --seg-on-ink: #121418;
+  --toast-bg: #e3e8ee;
+  --toast-ink: #121418;
+  --trap: #ff7b72;
+}
