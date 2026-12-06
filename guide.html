@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SE310 Study Guide</title>
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      // same theme key as the trainer, set before first paint so dark mode doesn't flash white
+      try {
+        var c = localStorage.getItem('se310-trainer-theme');
+        var dark = c === 'dark' || (c !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      } catch (e) {}
+    </script>
+  </head>
+  <body>
+    <header class="toolbar">
+      <a class="brand" href="./index.html" title="Back to the trainer">
+        <span class="logo" aria-hidden="true">◇</span>
+        <span><b>SE310 Pattern Trainer</b><small>study guide</small></span>
+      </a>
+      <nav class="tools" aria-label="Pages">
+        <a class="btn" href="./index.html">← Trainer</a>
+        <button type="button" class="btn" id="theme" aria-label="Toggle dark mode"></button>
+      </nav>
+    </header>
+
+    <section class="band" id="top">
+      <div class="wrap intro">
+        <div>
+          <h1>Find all 13 patterns in one house</h1>
+          <p class="lede">Every answer has three parts: name the pattern, name each role from the slides, and map each role to its classes. The blueprint below hides all 13 in a smart home built around the Week 9 "Building Houses" lab, so you can practice before you see the real one.</p>
+        </div>
+        <dl class="facts" aria-label="Exam facts">
+          <div><dt>Mon Dec 7</dt><dd>1:00–3:00 PM</dd></div>
+          <div><dt>13</dt><dd>patterns to find</dd></div>
+          <div><dt>260</dt><dd>points listed</dd></div>
+          <div class="wide"><dd>Bossone Auditorium, all sections together. Open note. Each pattern earns credit once, however many times it appears.</dd></div>
+        </dl>
+      </div>
+      <nav class="wrap jump" aria-label="Sections">
+        <a href="#blueprint">Practice blueprint</a><a href="#format">Answer format</a><a href="#scan">How to scan</a><a href="#cheat">Cheat sheet</a><a href="#patterns">All 13 patterns</a><a href="#lookalikes">Look-alikes</a>
+      </nav>
+    </section>
+
+    <section class="band canvas-band" id="blueprint">
+      <div class="wrap">
+        <h2>Practice blueprint: the smart home</h2>
+        <p class="muted">Pick a pattern to outline its classes and see the answer exactly as you would type it. "All roles" is the full answer key. "Quiz" hides everything; click a class to see which roles it plays.</p>
+        <div class="chips" id="chips" role="toolbar" aria-label="Patterns"></div>
+        <div class="bar">
+          <div class="seg" role="group" aria-label="Mode">
+            <button type="button" id="mPat">One pattern</button><button type="button" id="mAll">All roles</button><button type="button" id="mQuiz">Quiz</button>
+          </div>
+          <div class="zoomer" role="group" aria-label="Zoom">
+            <button type="button" class="icon" id="zOut" aria-label="Zoom out">−</button>
+            <button type="button" id="zFit">Fit</button>
+            <button type="button" id="z100">100%</button>
+            <button type="button" class="icon" id="zIn" aria-label="Zoom in">+</button>
+          </div>
+        </div>
+        <div class="sheet" id="sheet"><svg id="uml" role="img" aria-label="Class diagram of a smart home containing all 13 exam design patterns"></svg></div>
+        <p class="small">Practice diagram written for this guide; the real exam's class names will differ. Drag to scroll or use the zoom buttons. In "All roles", a class with several roles also shows the pattern name.</p>
+        <div class="answer" id="panel" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <section class="band" id="format">
+      <div class="wrap two">
+        <div>
+          <h2>Write every answer the same way</h2>
+          <p>The exam says naming the pattern is not enough: you must map the classes to the roles. Use this layout for each pattern you find.</p>
+          <pre class="card mono">Builder Pattern
+- Director: HomeDirector
+- Abstract Builder: HomeBuilder
+- Concrete Builders: BasicHomeBuilder, PoolHomeBuilder,
+  GarageHomeBuilder, DeckHomeBuilder
+- Product: Home</pre>
+          <ul>
+            <li>Use the role names from the Final Review slides (the cheat sheet below uses them). The trainer's quiz uses the shorter names from the course spec, like Component and Aggregate; they're the same roles.</li>
+            <li>List every concrete class by name. Don't write "etc."</li>
+            <li>Include the interface or abstract class and its implementers. Both are roles.</li>
+            <li>For Template, also name the template method. For Factory Method, name the factory method.</li>
+            <li>One class may appear in several answers. That's expected and fine.</li>
+          </ul>
+        </div>
+        <div>
+          <h2>Exam-day tracker</h2>
+          <p class="small">Tick each pattern as you write it. Highest points first. Saved in this browser only.</p>
+          <div class="total" id="total">0 / 260 pts</div>
+          <div class="track" id="track"></div>
+          <button type="button" id="reset">Clear ticks</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="band alt" id="scan">
+      <div class="wrap two">
+        <div>
+          <h2>How to scan a big UML</h2>
+          <ol class="steps">
+            <li><b>Singleton first.</b> Look for underlined (static) members and a private constructor. Ten points in seconds.</li>
+            <li><b>Circle every «interface» and «abstract» class.</b> Nearly every pattern hangs off one. Note who implements each and who holds a reference to it.</li>
+            <li><b>Ask what holds each interface.</b> A subclass that also holds it means Decorator. A list plus notify means Observer. An array plus execute() means Command. A setter on a plain class means Strategy. An abstract class with its own subclasses means Bridge.</li>
+            <li><b>Find creation methods.</b> createX() returning an interface means a factory. buildX() plus getResult() with a Director means Builder. createIterator() plus hasNext() means Iterator.</li>
+            <li><b>Then the small ones.</b> A {final} method calling abstract steps (or a note listing steps) is Template. One class fanning out to 3+ classes with simple methods is Façade. A class translating odd method names (startWater() for turnOn()) is Adapter.</li>
+            <li><b>Write each answer as soon as you find it.</b> Credit is once per pattern, so don't hunt for a second copy.</li>
+          </ol>
+        </div>
+        <div>
+          <h2>Classes that wear two hats</h2>
+          <p>The "Putting It All Together" duck lecture made one interface (Quackable) serve as Adapter's Target, Decorator's Component, Abstract Factory's Product and Observer's Subject. Expect the house exam to reuse classes the same way.</p>
+          <div class="scroll"><table class="stack">
+            <thead><tr><th>Class here</th><th>Roles</th></tr></thead>
+            <tbody id="hats"></tbody>
+          </table></div>
+          <p class="small">Trap: <code>Light</code> implements <code>SmartDevice</code> directly, so it is not an adapter. Only a class that wraps an outside class with different method names is.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="band" id="cheat">
+      <div class="wrap">
+        <h2>Cheat sheet: roles and the giveaway</h2>
+        <p class="small">Role names follow the course's Final Review deck. The trainer's ☰ Menu → Cheat sheet has the textbook diagram for each pattern.</p>
+        <div class="scroll"><table class="stack">
+          <thead><tr><th>Pattern</th><th>Pts</th><th>Roles to name</th><th>Spot it by</th></tr></thead>
+          <tbody id="cheatRows"></tbody>
+        </table></div>
+      </div>
+    </section>
+
+    <section class="band alt" id="patterns">
+      <div class="wrap">
+        <h2>All 13 patterns, mapped to the house</h2>
+        <p class="small">The "Not it if…" lines come from the course's Common Design Pattern Mistakes lecture. They're the grader's traps.</p>
+        <div class="cards" id="cards"></div>
+      </div>
+    </section>
+
+    <section class="band" id="lookalikes">
+      <div class="wrap">
+        <h2>Look-alikes: how to tell them apart</h2>
+        <div class="scroll"><table class="stack">
+          <thead><tr><th>You see…</th><th>It's this</th><th>Not that, because…</th></tr></thead>
+          <tbody id="lookRows"></tbody>
+        </table></div>
+        <p class="small">Composite (the duck Flock) appeared in lecture but isn't on the exam list. If you see a class holding a list of its own interface, don't spend time on it.</p>
+      </div>
+    </section>
+
+    <script type="module" src="/src/guide/main.ts"></script>
+  </body>
+</html>

@@ -1,88 +1,99 @@
-// @vitest-environment jsdom
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { PATTERNS, ROLES } from '../src/model/answer';
-import { TRAPS } from '../src/traps/traps';
-import { FIELD_GUIDE, GIVEAWAYS, LADDER, NOTE_CLUES, PAIRS, SELF_TEST, TRAP_GUIDE } from '../src/guide/content';
-import { openGuide, patternAnchor } from '../src/ui/guide';
+import { describe, expect, it } from 'vitest';
+import { CANVAS, CLASSES, EDGES, GUIDE_PATTERNS, LOOKALIKES } from '../src/guide/data';
+import { answerText, boxesFor, onOutline, overlaps, rolesByClass, routeEdge } from '../src/guide/model';
 
-const isPattern = (p: string) => (PATTERNS as readonly string[]).includes(p);
-const isAnswer = (p: string) => isPattern(p) || p === 'Trap' || p === 'Not a pattern';
+const ids = new Set(CLASSES.map((c) => c.id));
+const names = Object.fromEntries(CLASSES.map((c) => [c.id, c.name]));
+const boxes = boxesFor(CLASSES);
 
-describe('guide content stays in step with the model', () => {
-  it('has one field-guide entry per pattern', () => {
-    expect(FIELD_GUIDE.map((g) => g.pattern).sort()).toEqual([...PATTERNS].sort());
+describe('study guide content', () => {
+  it('covers the 13 patterns on the final, in exam order, for 260 points', () => {
+    expect(GUIDE_PATTERNS.map((p) => p.name)).toEqual([
+      'Façade', 'Adapter', 'Strategy', 'Bridge', 'Factory Method', 'Abstract Factory', 'Observer',
+      'Decorator', 'Singleton', 'Template', 'Command', 'Builder', 'Iterator',
+    ]);
+    expect(GUIDE_PATTERNS.reduce((s, p) => s + p.pts, 0)).toBe(260);
+    expect(new Set(GUIDE_PATTERNS.map((p) => p.id)).size).toBe(13);
   });
 
-  it('teaches exactly the graded role names for every pattern', () => {
-    for (const g of FIELD_GUIDE) {
-      expect(g.roles.map((r) => r.role).sort(), g.pattern).toEqual([...ROLES[g.pattern]].sort());
+  it('only names classes that exist', () => {
+    for (const p of GUIDE_PATTERNS) {
+      for (const r of p.roles) {
+        expect(r.classes ?? r.text, `${p.name} ${r.role}`).toBeTruthy();
+        for (const id of r.classes ?? []) expect(ids.has(id), `${p.name} → ${id}`).toBe(true);
+      }
     }
+    for (const e of EDGES) expect(ids.has(e.from) && ids.has(e.to), `${e.from} → ${e.to}`).toBe(true);
+    expect(new Set(CLASSES.map((c) => c.id)).size).toBe(CLASSES.length);
   });
 
-  it('every entry is filled in and its drill partners are other real patterns', () => {
-    for (const g of FIELD_GUIDE) {
-      for (const k of ['tells', 'checklist', 'variants', 'notIt'] as const) expect(g[k].length, `${g.pattern}.${k}`).toBeGreaterThan(0);
-      expect(g.confusers.length).toBeGreaterThan(0);
-      for (const c of g.confusers) {
-        expect(isPattern(c)).toBe(true);
-        expect(c).not.toBe(g.pattern);
+  it('leaves exactly one helper class out of every pattern, as a distractor', () => {
+    const roles = rolesByClass(GUIDE_PATTERNS);
+    const roleless = CLASSES.filter((c) => c.kind !== 'note' && !roles[c.id]).map((c) => c.id);
+    expect(roleless).toEqual(['room']);
+  });
+
+  it('gives every pattern spotting tips, a trap and a look-alike', () => {
+    for (const p of GUIDE_PATTERNS) {
+      expect(p.spot.length).toBeGreaterThanOrEqual(2);
+      expect(p.not && p.confuse && p.def).toBeTruthy();
+    }
+    expect(LOOKALIKES.length).toBeGreaterThan(10);
+  });
+});
+
+describe('study guide diagram', () => {
+  it('keeps every class on the canvas without overlapping another', () => {
+    const list = CLASSES.map((c) => [c.id, boxes[c.id]] as const);
+    for (const [id, b] of list) {
+      expect(b.x >= 0 && b.y >= 0 && b.x + b.w <= CANVAS.w && b.y + b.h <= CANVAS.h, `${id} inside canvas`).toBe(true);
+    }
+    for (let i = 0; i < list.length; i++) {
+      for (let j = i + 1; j < list.length; j++) {
+        expect(overlaps(list[i][1], list[j][1]), `${list[i][0]} overlaps ${list[j][0]}`).toBe(false);
       }
     }
   });
 
-  it('explains every trap the generator can place, as the pattern it imitates', () => {
-    expect(TRAP_GUIDE.map((t) => t.kind).sort()).toEqual(Object.keys(TRAPS).sort());
-    for (const t of TRAP_GUIDE) expect(t.looksLike).toBe(TRAPS[t.kind].looksLike);
-  });
-
-  it('only names real patterns in tables, ladder, pairs and the self-test', () => {
-    for (const g of GIVEAWAYS) expect(isAnswer(g.pattern), g.signal).toBe(true);
-    for (const n of NOTE_CLUES) expect(isPattern(n.pattern)).toBe(true);
-    for (const r of LADDER) if (r.pattern) expect(isPattern(r.pattern)).toBe(true);
-    for (const p of PAIRS) { expect(isPattern(p.a)).toBe(true); expect(isPattern(p.b)).toBe(true); }
-    for (const s of SELF_TEST) expect(isAnswer(s.answer), s.q).toBe(true);
-  });
-
-  it('self-test includes traps and a non-pattern, not just patterns', () => {
-    expect(SELF_TEST.some((s) => s.answer === 'Trap')).toBe(true);
-    expect(SELF_TEST.some((s) => s.answer === 'Not a pattern')).toBe(true);
-  });
-});
-
-describe('guide page', () => {
-  beforeAll(() => {
-    // don't draw the ~30 figures in jsdom: keep them queued as they would be off-screen
-    (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver = class { observe() {} unobserve() {} disconnect() {} };
-    (globalThis as { CSS?: unknown }).CSS ??= { escape: (s: string) => s };
-  });
-  afterEach(() => { document.body.innerHTML = ''; });
-
-  it('renders every section and one article per pattern, and every in-page link has a target', () => {
-    const el = openGuide({ theme: 'light' });
-    const ids = ['start', 'notation', 'method', 'giveaways', 'ladder', 'pairs', 'patterns', 'traps', 'roles', 'selftest', 'checklist'];
-    for (const id of ids) expect(el.querySelector(`#g-${id}`), id).not.toBeNull();
-    expect(el.querySelectorAll('.g-pattern')).toHaveLength(PATTERNS.length);
-    for (const p of PATTERNS) expect(el.querySelector(`#${patternAnchor(p)}`), p).not.toBeNull();
-    for (const a of el.querySelectorAll<HTMLAnchorElement>('a[data-jump]')) {
-      expect(el.querySelector(`#${a.dataset.jump}`), a.dataset.jump).not.toBeNull();
+  it('starts and ends every edge on the outline of its two classes', () => {
+    for (const e of EDGES) {
+      const pts = routeEdge(e, boxes);
+      expect(pts.length).toBeGreaterThanOrEqual(2);
+      expect(onOutline(pts[0], boxes[e.from]), `${e.from} → ${e.to} start`).toBe(true);
+      expect(onOutline(pts[pts.length - 1], boxes[e.to]), `${e.from} → ${e.to} end`).toBe(true);
     }
   });
 
-  it('drill buttons close the guide and hand over a focused option set', () => {
-    let got: { pool: string[]; traps: string } | undefined;
-    const el = openGuide({ theme: 'light', onDrill: (d) => { got = d; } });
-    const btn = el.querySelector<HTMLButtonElement>(`#${patternAnchor('Decorator')} .g-drill`)!;
-    btn.click();
-    expect(document.querySelector('.guide')).toBeNull();
-    expect(got?.pool[0]).toBe('Decorator');
-    expect(got?.pool).toContain('Composite');
+  it('routes inheritance from the child top to the parent bottom', () => {
+    const e = EDGES.find((x) => x.from === 'pb' && x.to === 'hb')!;
+    const pts = routeEdge(e, boxes);
+    expect(pts[0][1]).toBe(boxes.pb.y);
+    expect(pts[pts.length - 1][1]).toBe(boxes.hb.y + boxes.hb.h);
+  });
+});
+
+describe('written answers', () => {
+  it('lists every role with its classes, the way the exam asks', () => {
+    const builder = GUIDE_PATTERNS.find((p) => p.id === 'builder')!;
+    expect(answerText(builder, names)).toBe([
+      'Builder Pattern',
+      '- Director: HomeDirector',
+      '- Abstract Builder: HomeBuilder',
+      '- Concrete Builders: BasicHomeBuilder, PoolHomeBuilder, GarageHomeBuilder, DeckHomeBuilder',
+      '- Product: Home',
+    ].join('\n'));
   });
 
-  it('closes on Escape and reports it', () => {
-    let closed = false;
-    openGuide({ onClose: () => { closed = true; } });
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-    expect(closed).toBe(true);
-    expect(document.querySelector('.guide')).toBeNull();
+  it('includes method roles but leaves out undrawn optional ones', () => {
+    const template = answerText(GUIDE_PATTERNS.find((p) => p.id === 'template')!, names);
+    expect(template).toContain('- Template method: build() {final}');
+    const command = answerText(GUIDE_PATTERNS.find((p) => p.id === 'command')!, names);
+    expect(command).not.toContain('Client');
+  });
+
+  it('labels a single class with the singular role name', () => {
+    const roles = rolesByClass(GUIDE_PATTERNS);
+    expect(roles.pb).toEqual([{ pattern: 'builder', role: 'Concrete Builder' }]);
+    expect(roles.hub.map((r) => r.pattern).sort()).toEqual(['adapter', 'facade', 'singleton']);
   });
 });

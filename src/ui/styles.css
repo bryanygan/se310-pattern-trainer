@@ -1,76 +1,4 @@
-:root {
-  color-scheme: light;
-  --radius: 8px;
-  --ui: system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
-  --display: Georgia, 'Iowan Old Style', 'Times New Roman', serif;
-  --ink: #1b1f24;
-  --muted: #5f6b7a;
-  --line: #d8dde3;
-  --line-strong: #aab4c0;
-  --paper: #f5f3ee;
-  --panel: #ffffff;
-  --field: #ffffff;
-  --hover: #fafbfc;
-  --subtle: #f6f8fa;
-  --clue-ink: #3d4752;
-  --accent: #1f4fd1;
-  --accent-hover: #1a43b3;
-  --accent-ink: #ffffff;
-  --good: #1a7f37;
-  --bad: #c62828;
-  --warn: #9a6700;
-  --error-bg: #fff6f6;
-  --error-line: #f1b5b5;
-  --canvas: #eceae4;
-  --canvas-dot: #d3d0c8;
-  --veil: rgba(245, 243, 238, .6);
-  --hint-bg: rgba(255, 255, 255, .85);
-  --scrim: rgba(20, 24, 31, .45);
-  --shadow-1: rgba(0, 0, 0, .12);
-  --shadow-2: rgba(0, 0, 0, .06);
-  --dialog-shadow: rgba(0, 0, 0, .25);
-  --seg-on-bg: #1b1f24;
-  --seg-on-ink: #ffffff;
-  --toast-bg: #1b1f24;
-  --toast-ink: #ffffff;
-  --trap: #e00;
-}
-
-/* Dark theme: low-glare charcoal, soft grey text, brighter accent so it reads on dark surfaces */
-:root[data-theme="dark"] {
-  color-scheme: dark;
-  --ink: #e3e8ee;
-  --muted: #9aa5b1;
-  --line: #333a43;
-  --line-strong: #4b5560;
-  --paper: #121418;
-  --panel: #1b1f25;
-  --field: #22272e;
-  --hover: #262c34;
-  --subtle: #232830;
-  --clue-ink: #c9d1d9;
-  --accent: #6b9dff;
-  --accent-hover: #87afff;
-  --accent-ink: #0b1220;
-  --good: #3fb950;
-  --bad: #ff7b72;
-  --warn: #d29922;
-  --error-bg: #2d1a1a;
-  --error-line: #6e2b2b;
-  --canvas: #0e1013;
-  --canvas-dot: #23272e;
-  --veil: rgba(14, 16, 19, .6);
-  --hint-bg: rgba(27, 31, 37, .9);
-  --scrim: rgba(0, 0, 0, .6);
-  --shadow-1: rgba(0, 0, 0, .5);
-  --shadow-2: rgba(0, 0, 0, .35);
-  --dialog-shadow: rgba(0, 0, 0, .6);
-  --seg-on-bg: #e3e8ee;
-  --seg-on-ink: #121418;
-  --toast-bg: #e3e8ee;
-  --toast-ink: #121418;
-  --trap: #ff7b72;
-}
+@import './tokens.css';
 
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
@@ -94,6 +22,15 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
   button.primary:hover:not([disabled]) { background: var(--accent-hover); border-color: var(--accent-hover); }
 }
 button.primary:active:not([disabled]) { background: var(--accent-hover); }
+/* a link to another page, styled like the toolbar's buttons */
+a.btn-link {
+  display: inline-flex; align-items: center; border: 1px solid var(--line); background: var(--field); border-radius: 6px;
+  padding: 6px 11px; color: inherit; text-decoration: none; transition: background .12s, border-color .12s;
+}
+@media (hover: hover) {
+  a.btn-link:hover { border-color: var(--line-strong); background: var(--hover); }
+}
+a.btn-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 button.icon { width: 30px; height: 30px; padding: 0; display: inline-grid; place-items: center; font-size: 16px; line-height: 1; }
 button.link { border: none; background: none; color: var(--accent); padding: 0 4px; text-decoration: underline; text-underline-offset: 2px; }
 button.chip { font: 12px/1 ui-monospace, Consolas, monospace; padding: 7px 9px; color: var(--muted); }
@@ -304,7 +241,7 @@ svg.canon { width: 100%; height: auto; max-height: 420px; display: block; }
     border-radius: 10px; box-shadow: 0 12px 32px var(--dialog-shadow);
   }
   .toolbar.menu-open .more { display: flex; }
-  .more > button { text-align: left; border-color: transparent; padding: 10px 12px; }
+  .more > button, .more > a.btn-link { text-align: left; border-color: transparent; padding: 10px 12px; }
   .more > button.chip { font-size: 12px; }
 
   .zoom-float {
