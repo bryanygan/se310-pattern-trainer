@@ -1,4 +1,4 @@
-import type { Diagram } from '../model/answer';
+import type { Diagram, PatternName } from '../model/answer';
 import type { Theme } from '../render/svg';
 import { CATALOG } from '../patterns/catalog';
 import { h } from './dom';
@@ -16,7 +16,7 @@ export function instanceColors(d: Diagram, theme: Theme = 'light'): Record<strin
   return out;
 }
 
-export function studyPanel(d: Diagram, colors: Record<string, string>, focus: string | undefined, onFocus: (id: string | undefined) => void, opts: { showRoles?: boolean } = {}): HTMLElement {
+export function studyPanel(d: Diagram, colors: Record<string, string>, focus: string | undefined, onFocus: (id: string | undefined) => void, opts: { showRoles?: boolean; onGuide?: (p: PatternName) => void } = {}): HTMLElement {
   const showRoles = opts.showRoles ?? true;
   const name = (id: string) => d.classes.find((c) => c.id === id)?.name ?? id;
   return h('div.panel.study', {},
@@ -30,7 +30,7 @@ export function studyPanel(d: Diagram, colors: Record<string, string>, focus: st
           h('small', {}, `${CATALOG[inst.pattern].category} · ${Object.keys(inst.roles).length} classes`)),
       ),
       focus === inst.id ? h('div.legend-detail', {},
-        h('p.clue', {}, CATALOG[inst.pattern].clue),
+        h('p.clue', {}, CATALOG[inst.pattern].clue, opts.onGuide ? h('button.link', { type: 'button', onclick: () => opts.onGuide!(inst.pattern) }, 'How to spot it →') : null),
         showRoles
           ? h('ul.roles', {}, Object.entries(inst.roles).map(([id, role]) => h('li', {}, h('b', {}, name(id)), ' — ', role)))
           : h('p.muted', {}, Object.keys(inst.roles).map(name).join(', '))) : null))),
