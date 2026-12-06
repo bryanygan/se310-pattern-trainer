@@ -8,6 +8,7 @@ import { CLUES } from '../patterns/catalog';
 import { checkProgress, grade, tagKey, type GradeResult, type ProgressResult, type UserTag } from '../quiz/grade';
 import { renderDiagram, svgToString, type Overlay, type Theme } from '../render/svg';
 import { openCheatSheet } from './cheatsheet';
+import { openGuide, type Drill } from './guide';
 import { h } from './dom';
 import { resultsPanel } from './results';
 import { openSetup } from './setup';
@@ -83,7 +84,8 @@ const more = h('div.more', {},
   h('button.lead', { type: 'button', onclick: () => newDiagram() }, 'New diagram'),
   h('button.lead', { type: 'button', onclick: () => setup() }, 'Setup…'),
   inArtifact ? null : h('button', { type: 'button', onclick: () => downloadSvg() }, 'Save SVG'),
-  h('button', { type: 'button', onclick: () => openCheatSheet(currentTheme()) }, 'Cheat sheet'),
+  h('button', { type: 'button', title: 'How to spot the patterns: a field guide for the final', onclick: () => showGuide() }, 'Spotting guide'),
+  h('button', { type: 'button', onclick: () => openCheatSheet(currentTheme(), (p) => showGuide(p)) }, 'Cheat sheet'),
   // the study guide is its own page (dist/guide.html), which an Artifact build doesn't include
   inArtifact ? null : h('a.btn-link', { href: './guide.html' }, 'Study guide'),
   themeBtn,
@@ -186,6 +188,26 @@ document.addEventListener('keydown', (e) => {
 });
 
 /* ---------- actions ---------- */
+
+/** Open the spotting guide, optionally at a section id or a pattern; `#guide` / `#guide-traps` links open it on load. */
+function showGuide(section?: string) {
+  setMenu(false);
+  if (!inArtifact) {
+    try { history.replaceState(null, '', `${location.search}#guide${section && !section.includes(' ') ? `-${section}` : ''}`); } catch { /* sandboxed */ }
+  }
+  openGuide({
+    theme: currentTheme(), section, onDrill: (d) => drill(d),
+    onClose: () => {
+      if (!inArtifact) { try { history.replaceState(null, '', location.search || location.pathname); } catch { /* sandboxed */ } }
+    },
+  });
+}
+
+/** A practice diagram focused on what the guide was teaching (it replaces the current diagram). */
+function drill(d: Drill) {
+  state.opts = { ...state.opts, pool: d.pool, size: d.size, traps: d.traps, seed: randomSeed() };
+  void generate().then(() => flash(`Drill: ${d.label}. Setup… brings back all patterns.`));
+}
 
 function flash(msg: string) {
   status.textContent = msg;
@@ -398,6 +420,13 @@ function draw(keepView: boolean) {
   drawSide();
 }
 
+function guidePromo(): HTMLElement {
+  return h('div.panel.guide-promo', {},
+    h('b', {}, 'New to this, or stuck?'),
+    h('p.muted', {}, 'The guide teaches how to read the diagram, a step-by-step scan, the tells for all 14 patterns, and how to spot traps.'),
+    h('button', { type: 'button', onclick: () => showGuide() }, 'Open the spotting guide'));
+}
+
 function drawSide() {
   const d = state.diagram;
   const parts: (HTMLElement | null)[] = [];
@@ -410,25 +439,26 @@ function drawSide() {
       h('div', {}, h('small', {}, 'Classes'), h('b', {}, String(d.classes.length))),
       h('div', {}, h('small', {}, 'Patterns'), h('b', {}, state.mode === 'study' || done() ? String(d.answerKey.instances.length) : '?'))));
     if (state.variant === 'patterns') {
-      if (state.spot) parts.push(spotResults(d, state.spot, state.guesses, colors, (id) => focusInstance(id)));
+      if (state.spot) parts.push(spotResults(d, state.spot, state.guesses, colors, (id) => focusInstance(id), (p) => showGuide(p)));
       if (state.mode === 'study') {
         if (state.revealed && !state.spot) parts.push(h('p.note-revealed', {}, 'Answer key revealed — this attempt won’t count toward your stats.'));
-        parts.push(studyPanel(d, colors, state.focus, (id) => (id ? focusInstance(id) : (state.focus = undefined, draw(true))), { showRoles: false }));
+        parts.push(studyPanel(d, colors, state.focus, (id) => (id ? focusInstance(id) : (state.focus = undefined, draw(true))), { showRoles: false, onGuide: (p) => showGuide(p) }));
       } else {
         if (state.selected) {
           const id = state.selected;
           parts.push(spotPicker({ diagram: d, classId: id, guesses: state.guesses, locked: done(), onGuess: (p) => guess(id, p), onClose: () => { state.selected = undefined; draw(true); } }));
         }
         parts.push(spotSummary(d, state.guesses, colors));
+        if (!state.guesses.length) parts.push(guidePromo());
       }
       side.replaceChildren(...parts.filter((x): x is HTMLElement => !!x));
       return;
     }
-    if (state.result) parts.push(resultsPanel(d, state.result, colors, (id) => focusInstance(id)));
+    if (state.result) parts.push(resultsPanel(d, state.result, colors, (id) => focusInstance(id), (p) => showGuide(p)));
     if (state.progress && !state.result && state.mode === 'quiz') parts.push(progressPanel(state.progress));
     if (state.mode === 'study') {
       if (state.revealed && !state.result) parts.push(h('p.note-revealed', {}, 'Answer key revealed — this attempt won’t count toward your stats.'));
-      parts.push(studyPanel(d, colors, state.focus, (id) => (id ? focusInstance(id) : (state.focus = undefined, draw(true)))));
+      parts.push(studyPanel(d, colors, state.focus, (id) => (id ? focusInstance(id) : (state.focus = undefined, draw(true))), { onGuide: (p) => showGuide(p) }));
     } else {
       if (state.selected) {
         parts.push(tagPanel({
@@ -444,9 +474,11 @@ function drawSide() {
         }));
       }
       parts.push(tagSummary(d, state.tags, (id) => { state.selected = id; draw(true); }));
+      if (!state.tags.length && !state.result) parts.push(guidePromo());
     }
   }
   side.replaceChildren(...parts.filter((x): x is HTMLElement => !!x));
 }
 
 void generate();
+if (location.hash.startsWith('#guide')) showGuide(location.hash.slice('#guide-'.length) || undefined);

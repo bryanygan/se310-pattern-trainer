@@ -51,7 +51,7 @@ export function spotSummary(d: Diagram, guesses: SpotGuess[], colors: Record<str
 }
 
 /** Final results for the patterns-only quiz. */
-export function spotResults(d: Diagram, s: SpotScore, guesses: SpotGuess[], colors: Record<string, string>, onFocus: (id: string) => void): HTMLElement {
+export function spotResults(d: Diagram, s: SpotScore, guesses: SpotGuess[], colors: Record<string, string>, onFocus: (id: string) => void, onGuide?: (p: PatternName) => void): HTMLElement {
   const inst = instOf(d);
   const name = nameOf(d);
   const level = s.percent >= 90 ? 'great' : s.percent >= 70 ? 'ok' : 'low';
@@ -67,7 +67,7 @@ export function spotResults(d: Diagram, s: SpotScore, guesses: SpotGuess[], colo
         h('div', {}, h('b', {}, `${s.found}/${s.total}`), ' patterns found'),
         h('div', {}, h('b', {}, String(s.wrong)), ` wrong guess${s.wrong === 1 ? '' : 'es'}`))),
     s.foundIds.length ? h('section', {}, h('h4', {}, 'Found'), s.foundIds.map(row)) : null,
-    s.missedIds.length ? h('section', {}, h('h4', {}, 'Missed'), s.missedIds.map((id) => h('div.missed', {}, row(id), h('p.clue', {}, CATALOG[inst(id).pattern].clue)))) : null,
+    s.missedIds.length ? h('section', {}, h('h4', {}, 'Missed'), s.missedIds.map((id) => h('div.missed', {}, row(id), h('p.clue', {}, CATALOG[inst(id).pattern].clue, onGuide ? h('button.link', { type: 'button', onclick: () => onGuide(inst(id).pattern) }, 'How to spot it →') : null)))) : null,
     wrong.length ? h('section', {}, h('h4', {}, 'Wrong guesses'), wrong.map((g) => h('div.extra', {},
       h('div', {}, h('b', {}, name(g.classId)), ` isn't part of a ${g.pattern}`),
       g.trap ? h('p.clue', {}, `Trap — ${g.trap.explanation}`) : null))) : null);

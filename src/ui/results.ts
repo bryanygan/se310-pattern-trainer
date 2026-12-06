@@ -1,8 +1,8 @@
-import type { Diagram } from '../model/answer';
+import type { Diagram, PatternName } from '../model/answer';
 import { NOT_IN_INSTANCE, type GradeResult } from '../quiz/grade';
 import { h } from './dom';
 
-export function resultsPanel(d: Diagram, r: GradeResult, colors: Record<string, string>, onFocus: (instanceId: string) => void): HTMLElement {
+export function resultsPanel(d: Diagram, r: GradeResult, colors: Record<string, string>, onFocus: (instanceId: string) => void, onGuide?: (p: PatternName) => void): HTMLElement {
   const name = (id: string) => d.classes.find((c) => c.id === id)?.name ?? id;
   const inst = (id: string) => d.answerKey.instances.find((i) => i.id === id)!;
   const grade = r.percent >= 90 ? 'great' : r.percent >= 70 ? 'ok' : 'low';
@@ -29,7 +29,7 @@ export function resultsPanel(d: Diagram, r: GradeResult, colors: Record<string, 
       return h('div.missed', {},
         h('div', {}, h('span.dot', { style: { background: colors[i.id] } }), h('b', {}, i.pattern), ' ',
           h('button.link', { type: 'button', onclick: () => onFocus(i.id) }, 'show')),
-        h('p.clue', {}, m.clue));
+        h('p.clue', {}, m.clue, onGuide ? h('button.link', { type: 'button', onclick: () => onGuide(i.pattern) }, 'How to spot it →') : null));
     })) : null,
     r.extras.length ? h('section', {}, h('h4', {}, 'Not patterns (or wrong pattern)'), r.extras.map((x) => h('div.extra', {},
       h('div', {}, h('b', {}, `You tagged ${x.pattern}`), ': ', x.classIds.map(name).join(', ')),
