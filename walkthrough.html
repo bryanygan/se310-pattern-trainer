@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SE310 Walkthrough</title>
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      // same theme key as the trainer, set before first paint so dark mode doesn't flash white
+      try {
+        var c = localStorage.getItem('se310-trainer-theme');
+        var dark = c === 'dark' || (c !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      } catch (e) {}
+    </script>
+  </head>
+  <body>
+    <header class="toolbar">
+      <a class="brand" href="./index.html" title="Back to the trainer">
+        <span class="logo" aria-hidden="true">◇</span>
+        <span><b>SE310 Pattern Trainer</b><small>walkthrough</small></span>
+      </a>
+      <nav class="tools" aria-label="Pages">
+        <a class="btn" href="./index.html">← Trainer</a>
+        <a class="btn" href="./guide.html">Study guide</a>
+        <button type="button" class="btn" id="theme" aria-label="Toggle dark mode"></button>
+      </nav>
+    </header>
+
+    <section class="band" id="top">
+      <div class="wrap">
+        <h1>Solving the house, step by step</h1>
+        <p class="lede">The study guide's smart-home blueprint, solved the way you'd solve the real one: what to look at first, what each detail tells you, which look-alikes to rule out, and the traps along the way. Scroll, and the diagram follows the reasoning.</p>
+        <nav class="jump" id="parts" aria-label="Parts"></nav>
+      </div>
+    </section>
+
+    <main class="walk">
+      <div class="story" id="story"></div>
+      <aside class="stage" id="stage" aria-label="Diagram for the current step">
+        <div class="stage-bar">
+          <p class="where" id="where" aria-live="polite"></p>
+          <div class="stage-tools">
+            <button type="button" class="icon" id="prev" aria-label="Previous step">‹</button>
+            <button type="button" class="icon" id="next" aria-label="Next step">›</button>
+            <button type="button" id="whole" aria-pressed="false" title="Show the whole diagram instead of zooming to this step">Whole</button>
+            <button type="button" id="big" aria-pressed="false" title="Enlarge the diagram">Enlarge</button>
+          </div>
+        </div>
+        <div class="view" id="view"><svg id="uml" role="img" aria-label="Smart-home class diagram, zoomed to the current step"></svg></div>
+        <div class="score" id="score"></div>
+      </aside>
+    </main>
+
+    <script type="module" src="/src/guide/walk.ts"></script>
+  </body>
+</html>

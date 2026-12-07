@@ -1,0 +1,107 @@
+@import './guide.css';
+
+/* The walkthrough page: a scrolling story beside a sticky diagram that follows it. */
+:root { --header-h: 57px; --stage-h: 44vh; }
+html { scroll-padding-top: calc(var(--header-h) + 12px); }
+body.locked { overflow: hidden; }
+
+#top { padding-bottom: 18px; }
+#top .lede { max-width: 72ch; }
+
+.walk {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 28px; align-items: start;
+  max-width: 1480px; margin: 0 auto; padding: 8px max(3vw, 16px) 0;
+}
+
+/* ---------- story ---------- */
+.story { padding-bottom: 55vh; }
+.step {
+  padding: 22px 22px 18px; margin-bottom: 22px; border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--panel); opacity: .62; transition: opacity .25s, border-color .25s;
+}
+.step.active { opacity: 1; border-color: var(--accent); }
+.step .part { margin: 0 0 4px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--accent); }
+.step h2 { font-size: clamp(22px, 2.4vw, 28px); margin-bottom: 12px; }
+.step h2 .num {
+  display: inline-grid; place-items: center; min-width: 1.5em; height: 1.5em; padding: 0 .3em; margin-right: 4px; border-radius: 999px;
+  background: var(--accent); color: var(--accent-ink); font: 700 .62em var(--ui); vertical-align: .2em;
+}
+.step .lead { font-size: 17px; }
+.step section { margin-top: 14px; padding-left: 14px; border-left: 3px solid var(--line); }
+.step section h3 { font: 700 13px var(--ui); letter-spacing: .04em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
+.step section.infer { border-color: var(--accent); }
+.step section.infer h3 { color: var(--accent); }
+.step section.rule { border-color: var(--line-strong); }
+.step section.watch { border-color: var(--warn); }
+.step section.watch h3 { color: var(--warn); }
+.step section.plan { border-color: var(--accent); }
+.step ul, .step ol { margin: 0; padding-left: 20px; }
+.step li { margin-bottom: 7px; }
+.step code { font-size: .88em; background: var(--subtle); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; overflow-wrap: anywhere; }
+.step table { font-size: 14px; margin-top: 12px; }
+.step table td, .step table th { padding: 7px 8px; }
+.step table code { font-size: 12.5px; white-space: nowrap; overflow-wrap: normal; }
+.write { margin-top: 16px; }
+.write h3 { font: 700 13px var(--ui); letter-spacing: .04em; text-transform: uppercase; color: var(--good); margin-bottom: 6px; }
+.write pre {
+  margin: 0; padding: 12px 14px; background: var(--field); border: 1px solid var(--line); border-left: 3px solid var(--good);
+  border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5;
+}
+.step .total { font-family: var(--display); font-size: 26px; color: var(--accent); margin: 16px 0 8px; }
+.step .links { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* ---------- stage ---------- */
+.stage {
+  position: sticky; top: calc(var(--header-h) + 12px); height: calc(100vh - var(--header-h) - 24px); height: calc(100dvh - var(--header-h) - 24px);
+  display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); overflow: hidden;
+}
+.stage-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+.where { margin: 0; font-weight: 600; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.where .n { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; margin-right: 4px; }
+.stage-tools { display: flex; gap: 6px; flex: none; }
+.stage-tools button[aria-pressed="true"] { background: var(--seg-on-bg); color: var(--seg-on-ink); border-color: var(--seg-on-bg); }
+.view {
+  flex: 1; min-height: 0; overflow: hidden;
+  background-color: var(--canvas); background-image: radial-gradient(var(--canvas-dot) 1px, transparent 1px); background-size: 20px 20px;
+}
+.view svg { display: block; width: 100%; height: 100%; }
+.score { padding: 8px 10px; border-top: 1px solid var(--line); }
+.tally { margin: 0 0 6px; font-size: 14px; color: var(--muted); }
+.tally b { color: var(--ink); }
+.found { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; padding: 0; list-style: none; counter-reset: none; }
+.found li { font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+.found li.got { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+
+/* enlarged: the stage fills the screen and the diagram scrolls at full size */
+.stage.big { position: fixed; inset: 0; z-index: 40; height: auto; border-radius: 0; border: 0; }
+.stage.big .view { overflow: auto; }
+.stage.big .view svg { width: auto; height: auto; }
+
+/* diagram details for the walkthrough */
+.cls rect.mark { fill: var(--accent); opacity: .2; }
+.note.on path { stroke: var(--accent); stroke-width: 2.5; }
+.edge-pill rect { fill: var(--seg-on-bg); }
+.edge-pill text { fill: var(--seg-on-ink); }
+.view .dim { opacity: .14; }
+
+@media (max-width: 900px) {
+  :root { --stage-h: 42vh; }
+  .walk { grid-template-columns: minmax(0, 1fr); gap: 0; padding-top: 0; }
+  .stage {
+    order: -1; top: var(--header-h); height: var(--stage-h); height: 42dvh; z-index: 5; margin: 0 calc(-1 * max(3vw, 16px)) 14px;
+    border-radius: 0; border-inline: 0;
+  }
+  .stage.big { height: auto; margin: 0; }
+  .found { display: none; }
+  .score { padding: 4px 10px; }
+  .tally { margin: 0; font-size: 13px; }
+  .step { padding: 16px 14px 14px; opacity: 1; scroll-margin-top: calc(var(--header-h) + var(--stage-h) + 12px); }
+  .step .lead { font-size: 16px; }
+  html { scroll-padding-top: calc(var(--header-h) + var(--stage-h) + 12px); }
+}
+@media (max-width: 600px) {
+  .stage-tools #whole { display: none; }
+  .where { font-size: 14px; }
+  .step table { font-size: 13px; }
+}
+@media (prefers-reduced-motion: reduce) { .step { transition: none; } }

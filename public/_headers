@@ -16,3 +16,7 @@
   Cache-Control: public, max-age=0, must-revalidate
 /guide.html
   Cache-Control: public, max-age=0, must-revalidate
+/walkthrough
+  Cache-Control: public, max-age=0, must-revalidate
+/walkthrough.html
+  Cache-Control: public, max-age=0, must-revalidate

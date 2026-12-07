@@ -88,6 +88,7 @@ const more = h('div.more', {},
   h('button', { type: 'button', onclick: () => openCheatSheet(currentTheme(), (p) => showGuide(p)) }, 'Cheat sheet'),
   // the study guide is its own page (dist/guide.html), which an Artifact build doesn't include
   inArtifact ? null : h('a.btn-link', { href: './guide.html' }, 'Study guide'),
+  inArtifact ? null : h('a.btn-link', { href: './walkthrough.html' }, 'Walkthrough'),
   themeBtn,
   seedChip);
 const toolbar = h('header.toolbar', {},
