@@ -9,6 +9,13 @@ through all 13 exam patterns on one hand-drawn smart-home diagram: pick a patter
 see the written answer, plus a scan checklist, cheat sheet, per-pattern cards and an exam-day tracker. It builds
 to its own self-contained `dist/guide.html` (see `vite.guide.config.ts`).
 
+A third page, the **walkthrough** (`walkthrough.html`, linked from the toolbar and the study guide), solves that same
+blueprint step by step: how to read a class box and each kind of line, then four passes (free points from notation,
+an interface census, cluster by cluster, a final check). Each step spells out what you notice, what it tells you,
+which look-alikes it rules out and what to watch for, while a pinned copy of the diagram zooms to and highlights the
+classes being discussed and a scoreboard fills in as patterns are found. It builds to `dist/walkthrough.html`
+(see `vite.walkthrough.config.ts`).
+
 ## Controls
 
 - **Pan:** two-finger scroll on a trackpad, the mouse wheel (Shift+wheel for sideways), dragging, or the arrow keys.
